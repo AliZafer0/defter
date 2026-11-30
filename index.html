@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Defter</title>
+  <meta name="description" content="Tarayıcıda çalışan, bağımlılıksız zengin metin editörü: şablonlar, kod vurgulama, bul-değiştir, otomatik kayıt ve sürüm geçmişi.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='3' width='22' height='26' rx='3' fill='%23b3541e'/%3E%3Cpath d='M10 10h12M10 15h12M10 20h8' stroke='%23fff6e8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/defter.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <header class="ust">
+    <div class="marka" aria-hidden="true">DEFTER</div>
+    <input id="baslik" class="baslik" type="text" placeholder="Adsız belge" maxlength="120" aria-label="Belge başlığı" autocomplete="off">
+    <nav class="dosya" aria-label="Belge">
+      <button type="button" data-action="yeni" title="Yeni belge">Yeni</button>
+      <button type="button" data-action="ac" title="HTML ya da metin dosyası aç">Aç</button>
+      <button type="button" data-action="sablon" title="Şablon ekle">Şablonlar</button>
+      <button type="button" data-action="gecmis" title="Sürüm geçmişi (Ctrl+S ile sürüm kaydet)">Geçmiş</button>
+      <button type="button" data-action="html" title="HTML olarak indir">İndir</button>
+      <button type="button" data-action="txt" title="Düz metin olarak indir">.txt</button>
+      <button type="button" data-action="yazdir" title="Yazdır ya da PDF'e kaydet">Yazdır</button>
+      <button type="button" data-action="yardim" title="Kısayollar ve yardım" aria-label="Yardım">?</button>
+    </nav>
+  </header>
+
+  <div class="arac" role="toolbar" aria-label="Biçimlendirme" aria-controls="sayfa">
+    <select id="blok" aria-label="Paragraf biçimi" title="Paragraf biçimi">
+      <option value="p">Paragraf</option>
+      <option value="h1">Başlık 1</option>
+      <option value="h2">Başlık 2</option>
+      <option value="h3">Başlık 3</option>
+      <option value="blockquote">Alıntı</option>
+    </select>
+    <select id="boyut" aria-label="Yazı boyutu" title="Seçili metnin boyutu">
+      <option value="">Boyut</option>
+      <option>12px</option><option>14px</option><option>16px</option><option>18px</option>
+      <option>20px</option><option>24px</option><option>30px</option><option>36px</option>
+    </select>
+    <span class="ayrac" aria-hidden="true"></span>
+    <button type="button" data-cmd="bold" title="Kalın (Ctrl+B)" aria-label="Kalın"><b>K</b></button>
+    <button type="button" data-cmd="italic" title="İtalik (Ctrl+I)" aria-label="İtalik"><i>İ</i></button>
+    <button type="button" data-cmd="underline" title="Altı çizili (Ctrl+U)" aria-label="Altı çizili"><u>A</u></button>
+    <button type="button" data-cmd="strikeThrough" title="Üstü çizili" aria-label="Üstü çizili"><s>Ü</s></button>
+    <label class="renk" title="Yazı rengi"><span aria-hidden="true">A</span><input type="color" id="yazi-rengi" value="#b3541e" aria-label="Yazı rengi"></label>
+    <label class="renk vurgu" title="Vurgu rengi"><span aria-hidden="true">▌</span><input type="color" id="vurgu-rengi" value="#ffe58a" aria-label="Vurgu rengi"></label>
+    <button type="button" data-cmd="removeFormat" title="Biçimi temizle" aria-label="Biçimi temizle">⌫</button>
+    <span class="ayrac" aria-hidden="true"></span>
+    <button type="button" data-cmd="insertUnorderedList" title="Madde işaretli liste" aria-label="Madde işaretli liste">•≡</button>
+    <button type="button" data-cmd="insertOrderedList" title="Numaralı liste" aria-label="Numaralı liste">1≡</button>
+    <button type="button" data-cmd="justifyLeft" title="Sola hizala" aria-label="Sola hizala">⇤</button>
+    <button type="button" data-cmd="justifyCenter" title="Ortala" aria-label="Ortala">↔</button>
+    <button type="button" data-cmd="justifyRight" title="Sağa hizala" aria-label="Sağa hizala">⇥</button>
+    <span class="ayrac" aria-hidden="true"></span>
+    <button type="button" data-action="baglanti" title="Bağlantı (Ctrl+K)" aria-label="Bağlantı"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
+    <button type="button" data-action="gorsel" title="Görsel ekle (sürükle-bırak ve yapıştır da olur)" aria-label="Görsel ekle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
+    <button type="button" data-action="tablo" title="Tablo ekle" aria-label="Tablo ekle">▦</button>
+    <button type="button" data-action="kod" title="Kod bloğu (seçili metinden)" aria-label="Kod bloğu">{ }</button>
+    <button type="button" data-cmd="insertHorizontalRule" title="Yatay çizgi" aria-label="Yatay çizgi">―</button>
+    <span class="ayrac" aria-hidden="true"></span>
+    <button type="button" data-cmd="undo" title="Geri al (Ctrl+Z)" aria-label="Geri al">↶</button>
+    <button type="button" data-cmd="redo" title="Yinele (Ctrl+Y)" aria-label="Yinele">↷</button>
+    <button type="button" data-action="bul" title="Bul ve değiştir (Ctrl+F)" aria-label="Bul ve değiştir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+  </div>
+
+  <main class="masa">
+    <div class="kagit" id="kagit">
+      <article id="sayfa" class="sayfa" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Belge"></article>
+      <div class="gorsel-bar" id="gorsel-bar" hidden role="toolbar" aria-label="Görsel">
+        <button type="button" data-img="left" title="Sola">⇤</button>
+        <button type="button" data-img="center" title="Ortaya">↔</button>
+        <button type="button" data-img="right" title="Sağa">⇥</button>
+        <button type="button" data-w="25%">¼</button>
+        <button type="button" data-w="50%">½</button>
+        <button type="button" data-w="75%">¾</button>
+        <button type="button" data-w="">1</button>
+        <button type="button" data-img="sil" title="Görseli sil" aria-label="Görseli sil">✕</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="alt">
+    <span id="sayac">0 sözcük</span>
+    <span id="durum" role="status" aria-live="polite">Hazır</span>
+  </footer>
+
+  <input type="file" id="gorsel-dosya" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+  <input type="file" id="belge-dosya" accept=".html,.htm,.txt,.md,text/html,text/plain" hidden>
+
+  <!-- Bul ve değiştir (sayfayı kapatmayan pencere) -->
+  <dialog id="bul" class="bul" aria-label="Bul ve değiştir">
+    <form method="dialog" id="bul-form">
+      <div class="satir">
+        <input id="bul-metin" type="search" placeholder="Bul" aria-label="Aranacak metin" autocomplete="off">
+        <span id="bul-sayi" class="sayi" aria-live="polite"></span>
+        <button type="button" data-bul="onceki" title="Önceki (Shift+Enter)" aria-label="Önceki">↑</button>
+        <button type="button" data-bul="sonraki" title="Sonraki (Enter)" aria-label="Sonraki">↓</button>
+        <button value="kapat" title="Kapat (Esc)" aria-label="Kapat">✕</button>
+      </div>
+      <div class="satir">
+        <input id="bul-yeni" type="text" placeholder="Değiştir" aria-label="Yeni metin" autocomplete="off">
+        <button type="button" data-bul="degistir">Değiştir</button>
+        <button type="button" data-bul="tumu">Tümü</button>
+      </div>
+      <div class="satir secenek">
+        <label><input type="checkbox" id="bul-harf"> Büyük/küçük harf</label>
+        <label><input type="checkbox" id="bul-sozcuk"> Tam sözcük</label>
+        <label><input type="checkbox" id="bul-ifade"> Düzenli ifade</label>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="baglanti" aria-labelledby="baglanti-baslik">
+    <form method="dialog" class="pencere">
+      <h2 id="baglanti-baslik">Bağlantı</h2>
+      <label>Adres <input id="baglanti-url" type="text" placeholder="https://…" required></label>
+      <label>Metin <input id="baglanti-metin" type="text" placeholder="(seçili metin kullanılır)"></label>
+      <p class="hata" id="baglanti-hata" hidden>Yalnız http, https ve mailto bağlantıları.</p>
+      <div class="dugmeler"><button value="iptal" formnovalidate>Vazgeç</button><button value="ekle" class="ana">Ekle</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="tablo" aria-labelledby="tablo-baslik">
+    <form method="dialog" class="pencere">
+      <h2 id="tablo-baslik">Tablo</h2>
+      <div class="iki">
+        <label>Satır <input id="tablo-satir" type="number" min="1" max="30" value="3"></label>
+        <label>Sütun <input id="tablo-sutun" type="number" min="1" max="10" value="3"></label>
+      </div>
+      <label class="kutu"><input id="tablo-ust" type="checkbox" checked> Başlık satırı</label>
+      <div class="dugmeler"><button value="iptal" formnovalidate>Vazgeç</button><button value="ekle" class="ana">Ekle</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="sablonlar" aria-labelledby="sablon-baslik" class="genis">
+    <form method="dialog" class="pencere">
+      <h2 id="sablon-baslik">Şablonlar</h2>
+      <p class="not">Şablon, imlecin olduğu yere eklenir.</p>
+      <div class="sablon-izgara" id="sablon-izgara"></div>
+      <div class="dugmeler"><button value="kapat">Kapat</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="gecmis" aria-labelledby="gecmis-baslik" class="genis">
+    <form method="dialog" class="pencere">
+      <h2 id="gecmis-baslik">Sürüm geçmişi</h2>
+      <p class="not">Defter beş dakikada bir kendiliğinden sürüm alır; <kbd>Ctrl</kbd>+<kbd>S</kbd> ile istediğin an alabilirsin. En son 30 sürüm bu tarayıcıda saklanır.</p>
+      <div class="gecmis-ic">
+        <ol class="surumler" id="surumler"></ol>
+        <div class="onizleme sayfa" id="onizleme" aria-label="Sürüm önizlemesi"><p class="not">Önizlemek için bir sürüm seç.</p></div>
+      </div>
+      <div class="dugmeler">
+        <button type="button" id="surum-kaydet">Şimdi sürüm kaydet</button>
+        <button type="button" id="surum-yukle" disabled>Bu sürüme dön</button>
+        <button value="kapat" class="ana">Kapat</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="yardim" aria-labelledby="yardim-baslik">
+    <form method="dialog" class="pencere">
+      <h2 id="yardim-baslik">Defter</h2>
+      <p>Yazdığın her şey bu tarayıcıda kendiliğinden kaydedilir; hiçbir şey bir sunucuya gönderilmez. Başka bir cihaza taşımak için <b>İndir</b> ile HTML olarak al, <b>Aç</b> ile geri yükle.</p>
+      <table class="kisayol">
+        <tbody>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></td><td>Kalın, italik, altı çizili</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Bağlantı</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Bul ve değiştir</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Sürüm kaydet</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Geri al, yinele</td></tr>
+          <tr><td><kbd>Tab</kbd> (kod bloğunda)</td><td>İki boşluk</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd> (kod bloğunda)</td><td>Bloktan çık</td></tr>
+        </tbody>
+      </table>
+      <p class="not">Görselleri sürükleyip bırakabilir ya da yapıştırabilirsin; büyük görseller 1600 piksele küçültülür. Bir görsele tıklayınca hizalama ve boyut seçenekleri çıkar.</p>
+      <div class="dugmeler"><button value="kapat" class="ana">Tamam</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

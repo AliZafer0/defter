@@ -1,0 +1,704 @@
+// Defter: bağımlılıksız zengin metin editörü.
+// Biçimlendirme tarayıcının düzenleme komutlarıyla (execCommand) yapılır; böylece geri al/yinele
+// yığını korunur. Dışarıdan gelen her HTML sanitize.js'ten geçer. Belge ve sürümler localStorage'da.
+
+import { sanitize } from './sanitize.js';
+import { highlight, escapeHtml } from './highlight.js';
+import { buildPattern, matchesIn, textNodes } from './find.js';
+import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
+import { TEMPLATES } from './templates.js';
+
+const $ = (s, root = document) => root.querySelector(s);
+const editor = $('#sayfa');
+const titleInput = $('#baslik');
+const statusEl = $('#durum');
+const countEl = $('#sayac');
+
+const KEY_DOC = 'defter:belge';
+const KEY_HIST = 'defter:surumler';
+const MAX_IMAGE = 1600;
+
+const WELCOME = `<h1>Defter</h1>
+<p>Tarayıcıda çalışan, sade bir yazı defteri. Yazdıkların <strong>kendiliğinden kaydedilir</strong> ve yalnız bu tarayıcıda kalır.</p>
+<ul>
+  <li>Üstteki araç çubuğuyla biçimlendir; <b>Şablonlar</b>'dan hazır bir düzenle başla.</li>
+  <li>Görselleri sürükleyip bırak ya da yapıştır.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>F</kbd> ile bul ve değiştir, <kbd>Ctrl</kbd>+<kbd>S</kbd> ile sürüm kaydet.</li>
+</ul>
+<pre><code data-lang="js">// Kod blokları kendiliğinden renklenir
+const selam = (ad) =&gt; \`Merhaba, \${ad}!\`;</code></pre>
+<p>Bu metni silip yazmaya başlayabilirsin.</p>`;
+
+// ---------- Depolama ----------
+const store = {
+  get(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch {
+      return false; // kota dolu ya da depolama kapalı
+    }
+  },
+};
+
+let history = store.get(KEY_HIST, []);
+const say = (text) => (statusEl.textContent = text);
+
+function persistHistory() {
+  while (!store.set(KEY_HIST, history) && history.length > 1) history = history.slice(0, Math.ceil(history.length / 2));
+}
+
+/** Anlık görüntü alır; gerçekten yeni bir sürüm eklendiyse true. */
+function snapshot(label = '', auto = false) {
+  const before = history[0]?.id;
+  history = addSnapshot(history, { title: titleInput.value, html: editor.innerHTML, auto, label });
+  const added = history[0]?.id !== before;
+  if (added) persistHistory();
+  return added;
+}
+
+let saveTimer = 0;
+function changed() {
+  say('Kaydediliyor…');
+  updateCount();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 600);
+}
+
+function saveNow() {
+  clearTimeout(saveTimer);
+  const ok = store.set(KEY_DOC, { title: titleInput.value, html: editor.innerHTML, at: Date.now() });
+  if (!ok) {
+    say('Kaydedilemedi: tarayıcı deposu dolu. Büyük görselleri silip İndir ile yedek al.');
+    return;
+  }
+  snapshot('', true);
+  say(`Kaydedildi · ${formatTime(Date.now())}`);
+}
+
+function updateCount() {
+  const { words, chars } = stats(editor.innerText || '');
+  countEl.textContent = `${words.toLocaleString('tr-TR')} sözcük · ${chars.toLocaleString('tr-TR')} karakter`;
+}
+
+// ---------- Seçim ----------
+let savedRange = null;
+const inEditor = (node) => node && editor.contains(node.nodeType === 1 ? node : node.parentNode);
+
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection();
+  if (sel.rangeCount && inEditor(sel.anchorNode)) {
+    savedRange = sel.getRangeAt(0).cloneRange();
+    reflectState();
+  }
+});
+
+/** Editöre odaklanıp son seçimi geri yükler (pencerelerden komut verirken). */
+function restoreSelection() {
+  editor.focus({ preventScroll: true });
+  const sel = getSelection();
+  if (savedRange && inEditor(savedRange.startContainer)) {
+    sel.removeAllRanges();
+    sel.addRange(savedRange);
+  } else if (!inEditor(sel.anchorNode)) {
+    const r = document.createRange();
+    r.selectNodeContents(editor);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+}
+
+function exec(cmd, value = null) {
+  restoreSelection();
+  document.execCommand(cmd, false, value);
+  changed();
+}
+
+const insertHTML = (html) => exec('insertHTML', html);
+
+function closestIn(node, selector) {
+  const el = node?.nodeType === 1 ? node : node?.parentElement;
+  const found = el?.closest(selector);
+  return found && editor.contains(found) ? found : null;
+}
+
+// ---------- Araç çubuğu ----------
+document.execCommand('styleWithCSS', false, true);
+document.execCommand('defaultParagraphSeparator', false, 'p');
+
+for (const btn of document.querySelectorAll('[data-cmd]')) {
+  btn.addEventListener('mousedown', (e) => e.preventDefault()); // seçim kaybolmasın
+  btn.addEventListener('click', () => exec(btn.dataset.cmd));
+}
+
+const blockSelect = $('#blok');
+blockSelect.addEventListener('change', () => exec('formatBlock', blockSelect.value));
+
+const sizeSelect = $('#boyut');
+sizeSelect.addEventListener('change', () => {
+  const size = sizeSelect.value;
+  sizeSelect.value = '';
+  restoreSelection();
+  const sel = getSelection();
+  if (!size || !sel.rangeCount || sel.isCollapsed) return say('Boyut için önce metin seç.');
+  const holder = document.createElement('div');
+  holder.appendChild(sel.getRangeAt(0).cloneContents());
+  insertHTML(`<span style="font-size: ${size}">${sanitize(holder.innerHTML)}</span>`);
+});
+
+$('#yazi-rengi').addEventListener('input', (e) => exec('foreColor', e.target.value));
+$('#vurgu-rengi').addEventListener('input', (e) => exec('hiliteColor', e.target.value));
+
+const STATE_CMDS = ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList', 'justifyLeft', 'justifyCenter', 'justifyRight'];
+function reflectState() {
+  for (const cmd of STATE_CMDS) {
+    const btn = $(`[data-cmd="${cmd}"]`);
+    let on = false;
+    try {
+      on = document.queryCommandState(cmd);
+    } catch {}
+    btn?.setAttribute('aria-pressed', String(on));
+  }
+  const block = closestIn(getSelection().anchorNode, 'h1,h2,h3,blockquote,p');
+  const tag = block?.tagName.toLowerCase();
+  blockSelect.value = ['h1', 'h2', 'h3', 'blockquote'].includes(tag) ? tag : 'p';
+}
+
+// ---------- Kod blokları ----------
+function codeFromSelection() {
+  restoreSelection();
+  const sel = getSelection();
+  const text = sel.rangeCount && !sel.isCollapsed ? sel.toString() : '';
+  insertHTML(`<pre><code data-lang="kod">${highlight(text || '// kod')}</code></pre><p><br></p>`);
+}
+
+/** İmlecin içinde olmadığı kod bloklarını yeniden renklendirir. */
+function refreshCode(all = false) {
+  const active = all ? null : closestIn(getSelection().anchorNode, 'pre');
+  for (const code of editor.querySelectorAll('pre code')) {
+    if (active && active.contains(code)) continue;
+    const html = highlight(code.textContent);
+    if (code.innerHTML !== html) code.innerHTML = html;
+  }
+}
+
+editor.addEventListener('keydown', (e) => {
+  const pre = closestIn(getSelection().anchorNode, 'pre');
+  if (!pre) return;
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    // bloktan çık: ardındaki paragrafa geç (yoksa oluştur)
+    e.preventDefault();
+    let next = pre.nextElementSibling;
+    if (!next) {
+      next = document.createElement('p');
+      next.innerHTML = '<br>';
+      pre.after(next);
+    }
+    const r = document.createRange();
+    r.setStart(next, 0);
+    r.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    refreshCode(true);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    document.execCommand('insertText', false, '\n');
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    document.execCommand('insertText', false, '  ');
+  }
+});
+
+// ---------- Görseller ----------
+const readDataURL = (blob) =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+
+/** Görseli en çok 1600 piksele küçültüp data: adresi olarak döndürür. */
+async function imageData(file) {
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error('desteklenmeyen biçim');
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE / Math.max(bmp.width, bmp.height));
+  if (scale === 1 && file.size < 300_000) return readDataURL(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return file.type === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85);
+}
+
+async function insertImages(files) {
+  const images = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!images.length) return;
+  say('Görsel ekleniyor…');
+  let html = '';
+  for (const file of images) {
+    try {
+      html += `<p><img src="${await imageData(file)}" alt="${escapeHtml(file.name.replace(/\.[^.]+$/, ''))}" class="img-center"></p>`;
+    } catch {
+      say(`${file.name} eklenemedi.`);
+    }
+  }
+  if (html) insertHTML(html);
+}
+
+$('#gorsel-dosya').addEventListener('change', (e) => {
+  insertImages(e.target.files);
+  e.target.value = '';
+});
+
+editor.addEventListener('dragover', (e) => {
+  if ([...e.dataTransfer.types].includes('Files')) {
+    e.preventDefault();
+    editor.classList.add('birak');
+  }
+});
+editor.addEventListener('dragleave', () => editor.classList.remove('birak'));
+editor.addEventListener('drop', (e) => {
+  editor.classList.remove('birak');
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault();
+  const pos = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  if (pos) savedRange = pos;
+  insertImages(e.dataTransfer.files);
+});
+
+// Görsel seçimi: tıklanan görselin üstünde küçük bir araç çubuğu
+const imgBar = $('#gorsel-bar');
+let selectedImg = null;
+function selectImage(img) {
+  selectedImg?.classList.remove('secili');
+  selectedImg = img;
+  if (!img) return void (imgBar.hidden = true);
+  img.classList.add('secili');
+  const paper = $('#kagit').getBoundingClientRect();
+  const r = img.getBoundingClientRect();
+  imgBar.hidden = false;
+  imgBar.style.top = `${r.top - paper.top + 8}px`;
+  imgBar.style.left = `${Math.max(8, r.left - paper.left + 8)}px`;
+}
+editor.addEventListener('click', (e) => selectImage(e.target.tagName === 'IMG' ? e.target : null));
+imgBar.addEventListener('mousedown', (e) => e.preventDefault());
+imgBar.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn || !selectedImg) return;
+  if (btn.dataset.img === 'sil') {
+    selectedImg.remove();
+    selectImage(null);
+  } else if (btn.dataset.img) {
+    selectedImg.classList.remove('img-left', 'img-center', 'img-right');
+    selectedImg.classList.add(`img-${btn.dataset.img}`);
+    selectImage(selectedImg);
+  } else if ('w' in btn.dataset) {
+    selectedImg.style.width = btn.dataset.w;
+    if (!btn.dataset.w) selectedImg.removeAttribute('style');
+    selectImage(selectedImg);
+  }
+  changed();
+});
+document.addEventListener('keydown', (e) => {
+  if (selectedImg && (e.key === 'Delete' || e.key === 'Backspace') && !e.target.closest('input, textarea')) {
+    e.preventDefault();
+    selectedImg.remove();
+    selectImage(null);
+    changed();
+  }
+});
+
+// ---------- Yapıştırma ----------
+editor.addEventListener('paste', (e) => {
+  const data = e.clipboardData;
+  if (!data) return;
+  e.preventDefault();
+  if (data.files.length) return void insertImages(data.files);
+  const html = data.getData('text/html');
+  const text = data.getData('text/plain');
+  if (closestIn(getSelection().anchorNode, 'pre') || !html) document.execCommand('insertText', false, text);
+  else document.execCommand('insertHTML', false, sanitize(html));
+  changed();
+});
+
+editor.addEventListener('input', () => {
+  changed();
+  clearTimeout(codeTimer);
+  codeTimer = setTimeout(() => refreshCode(), 800);
+});
+let codeTimer = 0;
+editor.addEventListener('blur', () => refreshCode(true));
+titleInput.addEventListener('input', () => {
+  document.title = titleInput.value ? `${titleInput.value} · Defter` : 'Defter';
+  changed();
+});
+
+// ---------- Pencereler ----------
+function openDialog(id, onClose) {
+  const dialog = $(`#${id}`);
+  dialog.showModal();
+  dialog.addEventListener('close', () => onClose?.(dialog.returnValue), { once: true });
+  return dialog;
+}
+
+const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
+function linkDialog() {
+  const sel = getSelection();
+  const selected = sel.rangeCount && inEditor(sel.anchorNode) ? sel.toString() : '';
+  const existing = closestIn(sel.anchorNode, 'a');
+  $('#baglanti-url').value = existing?.getAttribute('href') || '';
+  $('#baglanti-metin').value = selected;
+  $('#baglanti-hata').hidden = true;
+  openDialog('baglanti', (v) => {
+    if (v !== 'ekle') return;
+    let url = $('#baglanti-url').value.trim();
+    if (url && !/^[a-z]+:/i.test(url)) url = (url.includes('@') ? 'mailto:' : 'https://') + url;
+    if (!SAFE_LINK.test(url)) return say('Bağlantı eklenmedi: yalnız http, https ve mailto.');
+    const text = $('#baglanti-metin').value.trim();
+    restoreSelection();
+    if (getSelection().isCollapsed || (text && text !== selected)) {
+      insertHTML(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text || url)}</a>`);
+    } else {
+      exec('createLink', url);
+      const a = closestIn(getSelection().anchorNode, 'a');
+      a?.setAttribute('target', '_blank');
+      a?.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+}
+
+function tableDialog() {
+  openDialog('tablo', (v) => {
+    if (v !== 'ekle') return;
+    const rows = Math.min(30, Math.max(1, Number($('#tablo-satir').value) || 1));
+    const cols = Math.min(10, Math.max(1, Number($('#tablo-sutun').value) || 1));
+    const head = $('#tablo-ust').checked;
+    const cells = (tag) => `<tr>${`<${tag}><br></${tag}>`.repeat(cols)}</tr>`;
+    insertHTML(`<table>${head ? `<thead>${cells('th')}</thead>` : ''}<tbody>${cells('td').repeat(rows)}</tbody></table><p><br></p>`);
+  });
+}
+
+const templateGrid = $('#sablon-izgara');
+templateGrid.innerHTML = TEMPLATES.map(
+  (t) => `<button type="button" class="sablon" data-sablon="${t.id}"><b>${escapeHtml(t.title)}</b><span>${escapeHtml(t.desc)}</span></button>`,
+).join('');
+templateGrid.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-sablon]');
+  if (!btn) return;
+  $('#sablonlar').close();
+  insertHTML(TEMPLATES.find((t) => t.id === btn.dataset.sablon).html);
+  refreshCode(true);
+});
+
+// Sürüm geçmişi
+let previewId = null;
+function renderHistory() {
+  const list = $('#surumler');
+  if (!history.length) {
+    list.innerHTML = '<li class="not">Henüz sürüm yok.</li>';
+    return;
+  }
+  list.innerHTML = history
+    .map((s) => {
+      const { words } = stats(new DOMParser().parseFromString(s.html, 'text/html').body.textContent || '');
+      return `<li><button type="button" data-surum="${s.id}" aria-pressed="${s.id === previewId}">
+        <b>${formatTime(s.at)}</b><span>${escapeHtml(s.title || 'Adsız belge')} · ${words} sözcük${s.label ? ` · ${escapeHtml(s.label)}` : s.auto ? '' : ' · elle'}</span>
+      </button><button type="button" class="sil" data-sil="${s.id}" title="Bu sürümü sil" aria-label="Sürümü sil">✕</button></li>`;
+    })
+    .join('');
+}
+$('#surumler').addEventListener('click', (e) => {
+  const del = e.target.closest('[data-sil]');
+  if (del) {
+    history = removeSnapshot(history, del.dataset.sil);
+    persistHistory();
+    if (previewId === del.dataset.sil) previewId = null;
+    $('#surum-yukle').disabled = !previewId;
+    return renderHistory();
+  }
+  const btn = e.target.closest('[data-surum]');
+  if (!btn) return;
+  previewId = btn.dataset.surum;
+  const snap = history.find((s) => s.id === previewId);
+  $('#onizleme').innerHTML = sanitize(snap.html);
+  $('#surum-yukle').disabled = false;
+  renderHistory();
+});
+$('#surum-kaydet').addEventListener('click', () => {
+  say(snapshot('elle') ? 'Sürüm kaydedildi.' : 'Değişiklik yok; sürüm zaten kayıtlı.');
+  renderHistory();
+});
+$('#surum-yukle').addEventListener('click', () => {
+  const snap = history.find((s) => s.id === previewId);
+  if (!snap) return;
+  snapshot('geri dönmeden önce');
+  editor.innerHTML = sanitize(snap.html);
+  titleInput.value = snap.title || '';
+  $('#gecmis').close();
+  refreshCode(true);
+  changed();
+  say(`${formatTime(snap.at)} sürümüne dönüldü. Önceki hali geçmişte duruyor.`);
+});
+
+// ---------- Bul ve değiştir ----------
+const find = { hits: [], cur: -1 };
+const findDialog = $('#bul');
+const hasHighlights = typeof CSS !== 'undefined' && 'highlights' in CSS;
+
+function findPattern() {
+  return buildPattern($('#bul-metin').value, {
+    caseSensitive: $('#bul-harf').checked,
+    wholeWord: $('#bul-sozcuk').checked,
+    regex: $('#bul-ifade').checked,
+  });
+}
+const hitRange = (h) => {
+  const r = document.createRange();
+  r.setStart(h.node, h.start);
+  r.setEnd(h.node, h.end);
+  return r;
+};
+function computeHits(keepIndex = false) {
+  const p = findPattern();
+  find.hits = [];
+  if (p) for (const node of textNodes(editor)) for (const m of matchesIn(node.data, p)) find.hits.push({ node, ...m });
+  find.cur = find.hits.length ? (keepIndex ? Math.min(Math.max(find.cur, 0), find.hits.length - 1) : -1) : -1;
+  paintHits();
+}
+function paintHits() {
+  const q = $('#bul-metin').value;
+  $('#bul-sayi').textContent = !q ? '' : find.hits.length ? `${find.cur + 1 || '–'}/${find.hits.length}` : findPattern() ? '0' : '!';
+  if (!hasHighlights) return;
+  CSS.highlights.set('bul', new Highlight(...find.hits.map(hitRange)));
+  if (find.cur >= 0) CSS.highlights.set('bul-secili', new Highlight(hitRange(find.hits[find.cur])));
+  else CSS.highlights.delete('bul-secili');
+}
+function clearHits() {
+  find.hits = [];
+  if (hasHighlights) {
+    CSS.highlights.delete('bul');
+    CSS.highlights.delete('bul-secili');
+  }
+}
+function step(dir) {
+  if (!find.hits.length) computeHits();
+  if (!find.hits.length) return;
+  find.cur = (find.cur + dir + find.hits.length) % find.hits.length;
+  const h = find.hits[find.cur];
+  h.node.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (!hasHighlights) {
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(hitRange(h));
+  }
+  paintHits();
+}
+function replaceOne() {
+  if (find.cur < 0) return step(1);
+  const h = find.hits[find.cur];
+  if (!h || !h.node.isConnected) return computeHits();
+  editor.focus({ preventScroll: true });
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(hitRange(h));
+  document.execCommand('insertText', false, $('#bul-yeni').value);
+  changed();
+  computeHits(true);
+  $('#bul-yeni').focus();
+  if (find.hits.length) paintHits();
+}
+function replaceAll() {
+  const p = findPattern();
+  if (!p) return;
+  const replacement = $('#bul-yeni').value;
+  snapshot('tümünü değiştirmeden önce');
+  let n = 0;
+  for (const node of textNodes(editor)) {
+    const next = node.data.replace(p, () => (n++, replacement));
+    if (next !== node.data) node.data = next;
+  }
+  changed();
+  computeHits();
+  say(n ? `${n} yer değiştirildi. Önceki hali geçmişte duruyor.` : 'Eşleşme yok.');
+}
+function openFind(focusReplace = false) {
+  const sel = getSelection();
+  if (sel.rangeCount && inEditor(sel.anchorNode) && !sel.isCollapsed && sel.toString().length < 100) {
+    $('#bul-metin').value = sel.toString();
+  }
+  if (!findDialog.open) findDialog.show();
+  (focusReplace ? $('#bul-yeni') : $('#bul-metin')).select();
+  computeHits();
+}
+$('#bul-metin').addEventListener('input', () => computeHits());
+for (const id of ['#bul-harf', '#bul-sozcuk', '#bul-ifade']) $(id).addEventListener('change', () => computeHits());
+$('#bul-metin').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    step(e.shiftKey ? -1 : 1);
+  }
+});
+findDialog.addEventListener('click', (e) => {
+  const act = e.target.closest('[data-bul]')?.dataset.bul;
+  if (act === 'sonraki') step(1);
+  else if (act === 'onceki') step(-1);
+  else if (act === 'degistir') replaceOne();
+  else if (act === 'tumu') replaceAll();
+});
+findDialog.addEventListener('close', clearHits);
+findDialog.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') findDialog.close();
+});
+
+// ---------- Dosya işlemleri ----------
+const slug = (s) =>
+  (s || 'defter')
+    .toLocaleLowerCase('tr')
+    .replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c])
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'defter';
+
+function download(name, type, content) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const EXPORT_CSS = `body{max-width:46rem;margin:3rem auto;padding:0 1.25rem;font:17px/1.7 Georgia,'Times New Roman',serif;color:#2b2219;background:#fffdf8}
+h1,h2,h3{line-height:1.25}blockquote{margin:1rem 0;padding:.25rem 1rem;border-left:3px solid #c9b79c;color:#5d4c3a}
+pre{background:#2b2520;color:#f3e9da;padding:1rem;border-radius:8px;overflow:auto;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}
+.tok-k{color:#f0a868}.tok-s{color:#b5d48a}.tok-c{color:#8f8579;font-style:italic}.tok-n{color:#e7c06b}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #d8ccb8;padding:.4rem .6rem;text-align:left}th{background:#f3ece0}
+img{max-width:100%;height:auto;display:block}.img-left{margin-right:auto}.img-center{margin:0 auto}.img-right{margin-left:auto}
+a{color:#a5481a}hr{border:0;border-top:1px solid #d8ccb8;margin:2rem 0}`;
+
+function exportHTML() {
+  refreshCode(true);
+  const title = escapeHtml(titleInput.value || 'Adsız belge');
+  const body = sanitize(editor.innerHTML);
+  download(
+    `${slug(titleInput.value)}.html`,
+    'text/html',
+    `<!doctype html>\n<html lang="tr">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="Defter">\n<title>${title}</title>\n<style>${EXPORT_CSS}</style>\n</head>\n<body>\n<article>\n${body}\n</article>\n</body>\n</html>\n`,
+  );
+  say('HTML indirildi.');
+}
+
+async function openFile(file) {
+  if (file.size > 5_000_000) return say('Dosya çok büyük (en çok 5 MB).');
+  const text = await file.text();
+  let html;
+  let title = file.name.replace(/\.[^.]+$/, '');
+  if (/\.html?$/i.test(file.name) || file.type === 'text/html') {
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    title = doc.title || title;
+    html = sanitize((doc.querySelector('article') || doc.body).innerHTML);
+  } else {
+    html = text
+      .split(/\n{2,}/)
+      .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+      .join('');
+  }
+  snapshot('dosya açmadan önce');
+  editor.innerHTML = html || '<p><br></p>';
+  titleInput.value = title;
+  refreshCode(true);
+  changed();
+  say(`${file.name} açıldı. Önceki belge geçmişte duruyor.`);
+}
+$('#belge-dosya').addEventListener('change', (e) => {
+  if (e.target.files[0]) openFile(e.target.files[0]);
+  e.target.value = '';
+});
+
+// ---------- Komutlar ----------
+const actions = {
+  yeni() {
+    if (!editor.textContent.trim() && !editor.querySelector('img')) return;
+    snapshot('yeni belgeden önce');
+    editor.innerHTML = '<p><br></p>';
+    titleInput.value = '';
+    changed();
+    editor.focus();
+    say('Yeni belge. Öncekini Geçmiş\'ten geri alabilirsin.');
+  },
+  ac: () => $('#belge-dosya').click(),
+  sablon: () => openDialog('sablonlar'),
+  gecmis() {
+    saveNow();
+    previewId = null;
+    $('#onizleme').innerHTML = '<p class="not">Önizlemek için bir sürüm seç.</p>';
+    $('#surum-yukle').disabled = true;
+    renderHistory();
+    openDialog('gecmis');
+  },
+  html: exportHTML,
+  txt() {
+    download(`${slug(titleInput.value)}.txt`, 'text/plain', `${titleInput.value ? `${titleInput.value}\n\n` : ''}${editor.innerText}`);
+    say('Metin indirildi.');
+  },
+  yazdir() {
+    refreshCode(true);
+    print();
+  },
+  yardim: () => openDialog('yardim'),
+  baglanti: linkDialog,
+  gorsel: () => $('#gorsel-dosya').click(),
+  tablo: tableDialog,
+  kod: codeFromSelection,
+  bul: () => openFind(),
+};
+for (const btn of document.querySelectorAll('[data-action]')) {
+  btn.addEventListener('mousedown', (e) => {
+    if (btn.closest('.arac')) e.preventDefault();
+  });
+  btn.addEventListener('click', () => actions[btn.dataset.action]());
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key === 's') {
+    e.preventDefault();
+    saveNow();
+    say(snapshot('elle') ? `Sürüm kaydedildi · ${formatTime(Date.now())}` : 'Kaydedildi; değişiklik yok.');
+  } else if (key === 'f') {
+    e.preventDefault();
+    openFind();
+  } else if (key === 'h') {
+    e.preventDefault();
+    openFind(true);
+  } else if (key === 'k' && inEditor(getSelection().anchorNode)) {
+    e.preventDefault();
+    linkDialog();
+  }
+});
+
+addEventListener('beforeunload', saveNow);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
+
+// ---------- Başlangıç ----------
+const saved = store.get(KEY_DOC, null);
+if (saved?.html) {
+  editor.innerHTML = sanitize(saved.html);
+  titleInput.value = saved.title || '';
+  document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
+  say(`Son kayıt · ${formatTime(saved.at || Date.now())}`);
+} else {
+  editor.innerHTML = WELCOME;
+}
+refreshCode(true);
+updateCount();

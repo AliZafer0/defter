@@ -1,0 +1,16 @@
+{
+  "name": "defter",
+  "version": "0.1.0",
+  "description": "Tarayıcıda çalışan, bağımlılıksız zengin metin editörü: şablonlar, kod vurgulama, bul-değiştir, otomatik kayıt ve sürüm geçmişi.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Ali Zafer (https://github.com/AliZafer0)",
+  "repository": { "type": "git", "url": "git+https://github.com/AliZafer0/defter.git" },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test test/*.test.js",
+    "check": "for f in src/*.js; do node --check \"$f\" || exit 1; done"
+  }
+}
