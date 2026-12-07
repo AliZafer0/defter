@@ -55,7 +55,9 @@ defter/
 │  ├─ find.js          arama kalıbı ve metin düğümleri
 │  ├─ history.js       sürüm geçmişi (saf işlevler)
 │  └─ templates.js     şablonlar
-└─ test/               node:test birim testleri
+├─ docs/sorunlar.md    bilinen sorunlar ve test eksikleri
+├─ test/               node:test birim testleri
+└─ CHANGELOG.md        sürüm geçmişi
 ```
 
 Derleme yok. ES modülleri `file://` üzerinden yüklenmediği için herhangi bir statik sunucu yeterli:

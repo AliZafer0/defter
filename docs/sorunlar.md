@@ -1,0 +1,27 @@
+# Sorun listesi
+
+v0.1.0 kod incelemesinde bulunanlar (7 Aralık 2026). Her madde düzeltildiğinde işaretlenir ve CHANGELOG'a yazılır. Yeni bir sorun bulursan [Issues](https://github.com/AliZafer0/defter/issues) üzerinden de bildirebilirsin.
+
+Önem: **yüksek** veri kaybı ya da güvenlik · **orta** kenar durumda yanlış davranış · **düşük** temizlik ya da iyileştirme.
+
+## Hatalar ve riskler
+
+- [ ] **yüksek · İki sekme birbirini ezer.** Aynı tarayıcıda Defter iki sekmede açıksa, her biri kendi içeriğini aynı anahtara yazar; son kaydeden ötekinin yazdıklarını siler. `storage` olayı dinlenmiyor. Çözüm: başka sekmede değişiklik olunca uyarmak ve sekmeler arası kilit (BroadcastChannel).
+- [ ] **orta · Geçmiş sessizce kısalıyor.** Depo dolunca sürüm geçmişi kaydedilene kadar yarıya indiriliyor; eski sürümler kullanıcıya söylenmeden siliniyor. Çözüm: kaç sürümün atıldığını bildirmek.
+- [ ] **orta · Görseller depoyu hızla doldurur.** Görseller belgeye base64 olarak gömülüyor ve her sürümde tekrar saklanıyor; ~5 MB'lık localStorage birkaç görselle doluyor. Çözüm: IndexedDB ve görselleri ayrı saklama (yol haritası Faz 01).
+- [ ] **orta · `execCommand` kullanımdan kalkmış bir API.** Bugün bütün tarayıcılar destekliyor ama standart dışı. Uzun vadede kendi komut katmanı (Input Events, Selection API) gerekecek.
+- [ ] **düşük · Düzenli ifadede donma.** Bul-değiştir'e yazılan felaket geri izlemeli bir ifade (örneğin `(a+)+$`) sekmeyi dondurabilir. Çözüm: uzun metinde aramayı parçalara bölmek ya da uyarmak.
+- [ ] **düşük · Tam sözcük araması eski Safari'de çalışmıyor.** Geriye bakış (lookbehind) Safari 16.4'ten önce desteklenmiyor; kalıp kurulamıyor ve arama sessizce sonuçsuz kalıyor. Çözüm: hata mesajı ya da geriye bakışsız yedek kalıp.
+- [ ] **düşük · Tablo hücre öznitelikleri denetlenmiyor.** `colspan` ve `rowspan` değerlerinin sayı olup olmadığına bakılmıyor (zararsız ama gereksiz veri).
+- [ ] **düşük · Bağıl bağlantılar atılıyor.** Temizleyici yalnız `http`, `https`, `mailto` ve `#` bağlantılarını tutuyor; `sayfa.html` gibi bağıl bağlantılar açılan dosyalarda kayboluyor. Bilinçli bir seçim; README'de belirtilmeli.
+
+## Bilinen sınırlar (yol haritasında)
+
+- [ ] Biçimlere bölünmüş metinde (örneğin yarısı kalın bir sözcük) bul-değiştir eşleşmiyor (Faz 03).
+- [ ] Tek belge; belge listesi yok (Faz 01).
+- [ ] Markdown içe ve dışa aktarma yok (Faz 02).
+
+## Test eksikleri
+
+- [ ] `sanitize.js` için test yok. En kritik modül bu; Node'da `DOMParser` olmadığı için tarayıcıda çalışan bir test sayfası ya da başsız tarayıcı testi gerekiyor. Bilinen XSS vektörleri (olay öznitelikleri, `javascript:` bağlantıları, SVG, `srcdoc`, stil içinde `url()`) tek tek denenmeli.
+- [ ] `templates.js` için test yok (her şablonun temizleyiciden değişmeden geçtiği denetlenmeli).
