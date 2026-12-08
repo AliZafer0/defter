@@ -37,10 +37,11 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 - **Temizleyici:** Dışarıdan giren her HTML (yapıştırma, dosya açma, depodan okuma, sürüm önizlemesi) [`src/sanitize.js`](src/sanitize.js) içindeki izin listesinden geçer. Betikler, olay öznitelikleri, `javascript:` bağlantıları, iframe ve gömülü nesneler atılır; stillerden yalnız renk, boyut ve hizalama gibi zararsız özellikler kalır.
 - **Bul-değiştir:** Arama HTML'de değil metin düğümlerinde yapılır; etiketlere ve özniteliklere hiç dokunulmaz. Eşleşmeler CSS Custom Highlight API ile boyanır.
 - **Güvenli geri dönüş:** Riskli işlemlerden (tümünü değiştir, dosya açma, yeni belge, sürüme dönme) önce kendiliğinden sürüm alınır.
+- **Depo:** Belge ve sürümler [`src/storage.js`](src/storage.js) üzerinden saklanır. Bu katman tarayıcıdaki en iyi depoyu seçer: önce IndexedDB (yüzlerce MB, değerler JSON'a çevrilmeden saklanır), açılamazsa `localStorage`, o da kapalıysa bellek. Bellekte kalınca Defter, yazılanların sayfa kapanınca silineceğini söyler. Editör hangi deponun çalıştığını bilmez, üçü de aynı sözleşmeyi uygular. Önceki sürümün `localStorage`'daki verisi ilk açılışta IndexedDB'ye taşınır: her değer yazıldıktan sonra geri okunup karşılaştırılır, eski kopya yedek olarak silinmez.
 - **Kod renklendirici:** Tek bir düzenli ifadeyle yorumları, metinleri, sayıları ve sözcükleri ayırır, çıktıyı kaçışlı HTML olarak üretir ([`src/highlight.js`](src/highlight.js)).
 - **Sınırlar:**
   - Birden fazla biçim parçasına bölünmüş metin (yarısı kalın bir sözcük gibi) tek eşleşme sayılmaz.
-  - `localStorage` çoğu tarayıcıda yaklaşık 5 MB'tır. Depo dolarsa Defter uyarır; önemli belgeleri **İndir** ile yedekle.
+  - IndexedDB'nin kotası geniştir, ama tarayıcı yer daralınca site verisini silebilir. Defter bunu önlemek için kalıcı depo izni ister (`navigator.storage.persist`). Yine de önemli belgeleri **İndir** ile yedekle. IndexedDB açılamayan tarayıcılarda depo `localStorage`'a, yani yaklaşık 5 MB'a düşer.
 
 ## Yapı
 
@@ -54,9 +55,10 @@ defter/
 │  ├─ highlight.js     kod renklendirici (saf işlev)
 │  ├─ find.js          arama kalıbı ve metin düğümleri
 │  ├─ history.js       sürüm geçmişi (saf işlevler)
+│  ├─ storage.js       depo katmanı: IndexedDB, localStorage, bellek; eski veriyi taşıma
 │  └─ templates.js     şablonlar
 ├─ docs/sorunlar.md    bilinen sorunlar ve test eksikleri
-├─ test/               node:test birim testleri
+├─ test/               node:test birim testleri; tarayici/ gerçek tarayıcıda IndexedDB testleri
 └─ CHANGELOG.md        sürüm geçmişi
 ```
 
@@ -67,6 +69,7 @@ git clone https://github.com/AliZafer0/defter.git
 cd defter
 npm start          # python3 -m http.server 8080 → http://localhost:8080
 npm test           # node --test (Node 20+)
+# IndexedDB testleri tarayıcıda: http://localhost:8080/test/tarayici/depo.html
 ```
 
 ## Emek

@@ -7,13 +7,15 @@ v0.1.0 kod incelemesinde bulunanlar (7 Aralık 2026). Her madde düzeltildiğind
 ## Hatalar ve riskler
 
 - [ ] **yüksek · İki sekme birbirini ezer.** Aynı tarayıcıda Defter iki sekmede açıksa, her biri kendi içeriğini aynı anahtara yazar; son kaydeden ötekinin yazdıklarını siler. `storage` olayı dinlenmiyor. Çözüm: başka sekmede değişiklik olunca uyarmak ve sekmeler arası kilit (BroadcastChannel).
-- [ ] **orta · Geçmiş sessizce kısalıyor.** Depo dolunca sürüm geçmişi kaydedilene kadar yarıya indiriliyor; eski sürümler kullanıcıya söylenmeden siliniyor. Çözüm: kaç sürümün atıldığını bildirmek.
-- [ ] **orta · Görseller depoyu hızla doldurur.** Görseller belgeye base64 olarak gömülüyor ve her sürümde tekrar saklanıyor; ~5 MB'lık localStorage birkaç görselle doluyor. Çözüm: IndexedDB ve görselleri ayrı saklama (yol haritası Faz 01).
+- [x] **orta · Geçmiş sessizce kısalıyor.** _(Düzeltildi: atılan sürüm sayısı bildiriliyor, yalnız kota hatasında atılıyor.)_ Depo dolunca sürüm geçmişi kaydedilene kadar yarıya indiriliyor; eski sürümler kullanıcıya söylenmeden siliniyor. Çözüm: kaç sürümün atıldığını bildirmek.
+- [ ] **orta · Görseller depoyu hızla doldurur.** _(Kısmen: depo IndexedDB'ye geçti, sınır ~5 MB'tan yüzlerce MB'a çıktı. Görselleri ayrı saklama hâlâ açık.)_ Görseller belgeye base64 olarak gömülüyor ve her sürümde tekrar saklanıyor; ~5 MB'lık localStorage birkaç görselle doluyor. Çözüm: IndexedDB ve görselleri ayrı saklama (yol haritası Faz 01).
 - [ ] **orta · `execCommand` kullanımdan kalkmış bir API.** Bugün bütün tarayıcılar destekliyor ama standart dışı. Uzun vadede kendi komut katmanı (Input Events, Selection API) gerekecek.
 - [ ] **düşük · Düzenli ifadede donma.** Bul-değiştir'e yazılan felaket geri izlemeli bir ifade (örneğin `(a+)+$`) sekmeyi dondurabilir. Çözüm: uzun metinde aramayı parçalara bölmek ya da uyarmak.
 - [ ] **düşük · Tam sözcük araması eski Safari'de çalışmıyor.** Geriye bakış (lookbehind) Safari 16.4'ten önce desteklenmiyor; kalıp kurulamıyor ve arama sessizce sonuçsuz kalıyor. Çözüm: hata mesajı ya da geriye bakışsız yedek kalıp.
 - [ ] **düşük · Tablo hücre öznitelikleri denetlenmiyor.** `colspan` ve `rowspan` değerlerinin sayı olup olmadığına bakılmıyor (zararsız ama gereksiz veri).
 - [ ] **düşük · Bağıl bağlantılar atılıyor.** Temizleyici yalnız `http`, `https`, `mailto` ve `#` bağlantılarını tutuyor; `sayfa.html` gibi bağıl bağlantılar açılan dosyalarda kayboluyor. Bilinçli bir seçim; README'de belirtilmeli.
+
+- [ ] **düşük · Eski localStorage kopyası kalıyor.** Göçten sonra `localStorage`'daki eski veri bilinçli olarak silinmiyor. IndexedDB sonradan açılamazsa editör bu eski kopyaya düşer. Göç birkaç sürüm sorunsuz çalıştıktan sonra yedek temizlenmeli.
 
 ## Bilinen sınırlar (yol haritasında)
 

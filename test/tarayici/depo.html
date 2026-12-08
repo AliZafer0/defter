@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Defter · depo testleri (IndexedDB)</title>
+  <style>body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}li.ok{color:#256d3b}li.hata{color:#a3261b}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+  <h1>Depo testleri</h1>
+  <p>IndexedDB sürücüsü ve göç, gerçek tarayıcıda. Node'da IndexedDB olmadığı için bu testler burada çalışır.
+     <code>npm start</code> ile aç: <code>http://localhost:8080/test/tarayici/depo.html</code>. Testler ayrı veritabanları kullanır; Defter'in kendi verisine dokunmaz.</p>
+  <ol id="sonuc"></ol>
+  <p id="ozet" data-durum="calisiyor">Çalışıyor…</p>
+  <script type="module">
+    import { openDatabase, createIndexedDbStore, openStore, MIGRATION_KEY } from '../../src/storage.js';
+    import { contract } from '../storage-contract.js';
+
+    const assert = {
+      equal(a, b, m) { if (a !== b) throw new Error(m || `${JSON.stringify(a)} !== ${JSON.stringify(b)}`); },
+      deepEqual(a, b, m) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(m || `${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); },
+      ok(v, m) { if (!v) throw new Error(m || 'beklenen doğru değer'); },
+    };
+    const names = [];
+    const fresh = async (name) => {
+      await new Promise((r) => { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = r; });
+      names.push(name);
+      return name;
+    };
+    let n = 0;
+    const make = async () => createIndexedDbStore(await openDatabase(indexedDB, await fresh(`defter-test-${Date.now()}-${n++}`)));
+
+    /** localStorage taklidi: gerçek localStorage'a (Defter'in kendi verisine) dokunmamak için. */
+    const fakeLs = (entries) => {
+      const m = new Map(Object.entries(entries));
+      return { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+    };
+
+    const tests = [
+      ...contract(make, assert),
+      ['değerler yapısal kopya: Date ve iç içe nesne korunur', async () => {
+        const s = await make();
+        const d = new Date(2026, 11, 8);
+        await s.set('t', { d, a: { b: [1, { c: 2 }] } });
+        const v = await s.get('t');
+        assert.ok(v.d instanceof Date && v.d.getTime() === d.getTime());
+        assert.deepEqual(v.a, { b: [1, { c: 2 }] });
+      }],
+      ['openStore: IndexedDB seçilir ve eski localStorage verisi taşınır', async () => {
+        const name = await fresh(`defter-test-open-${Date.now()}`);
+        const ls = fakeLs({ 'defter:belge': JSON.stringify({ title: 'Eski', html: '<p>eski</p>', at: 1 }) });
+        const r = await openStore({ indexedDB, localStorage: ls, name });
+        assert.equal(r.store.kind, 'indexeddb');
+        assert.deepEqual(r.migration.moved, ['defter:belge']);
+        assert.equal((await r.store.get('defter:belge')).title, 'Eski');
+        assert.ok(ls.getItem('defter:belge'), 'localStorage yedeği korunur');
+        assert.ok(await r.store.get(MIGRATION_KEY, null));
+        assert.equal(await r.store.get('defter:deneme', 'yok'), 'yok', 'deneme anahtarı kalmaz');
+        r.store.close();
+
+        const again = await openStore({ indexedDB, localStorage: ls, name });
+        assert.equal(again.migration.done, true);
+        assert.deepEqual(again.migration.moved, []);
+        again.store.close();
+      }],
+      ['veri yeni bağlantıda da duruyor (sayfa yenilenmiş gibi)', async () => {
+        const name = await fresh(`defter-test-kalici-${Date.now()}`);
+        const a = createIndexedDbStore(await openDatabase(indexedDB, name));
+        await a.set('k', { v: 42 });
+        a.close();
+        const b = createIndexedDbStore(await openDatabase(indexedDB, name));
+        assert.deepEqual(await b.get('k'), { v: 42 });
+        b.close();
+      }],
+    ];
+
+    const out = document.getElementById('sonuc');
+    let fail = 0;
+    for (const [title, fn] of tests) {
+      const li = document.createElement('li');
+      try { await fn(); li.className = 'ok'; li.textContent = `✓ ${title}`; }
+      catch (err) { fail++; li.className = 'hata'; li.textContent = `✗ ${title}: ${err.message}`; }
+      out.append(li);
+    }
+    for (const name of names) indexedDB.deleteDatabase(name);
+    const ozet = document.getElementById('ozet');
+    ozet.textContent = fail ? `${fail} / ${tests.length} test başarısız.` : `${tests.length} testin hepsi geçti.`;
+    ozet.dataset.durum = fail ? 'hata' : 'tamam';
+  </script>
+</body>
+</html>

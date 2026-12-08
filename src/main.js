@@ -1,12 +1,14 @@
 // Defter: bağımlılıksız zengin metin editörü.
 // Biçimlendirme tarayıcının düzenleme komutlarıyla (execCommand) yapılır; böylece geri al/yinele
-// yığını korunur. Dışarıdan gelen her HTML sanitize.js'ten geçer. Belge ve sürümler localStorage'da.
+// yığını korunur. Dışarıdan gelen her HTML sanitize.js'ten geçer. Belge ve sürümler storage.js üzerinden
+// IndexedDB'de (yoksa localStorage'da) saklanır.
 
 import { sanitize } from './sanitize.js';
 import { highlight, escapeHtml } from './highlight.js';
 import { buildPattern, matchesIn, textNodes } from './find.js';
 import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
+import { openStore } from './storage.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -30,30 +32,27 @@ const selam = (ad) =&gt; \`Merhaba, \${ad}!\`;</code></pre>
 <p>Bu metni silip yazmaya başlayabilirsin.</p>`;
 
 // ---------- Depolama ----------
-const store = {
-  get(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch {
-      return fallback;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch {
-      return false; // kota dolu ya da depolama kapalı
-    }
-  },
-};
+const { store, migration, error: storeError } = await openStore();
+if (storeError) console.warn('Defter: IndexedDB kullanılamadı, yedek depo:', store.kind, storeError);
+if (migration?.moved.length) console.info('Defter: localStorage verisi IndexedDB\'ye taşındı:', migration.moved);
+// Tarayıcıdan, yer daralınca bu sitenin verisini silmemesini iste (izin verilmezse bir şey değişmez).
+if (store.kind === 'indexeddb') navigator.storage?.persist?.().catch(() => {});
 
-let history = store.get(KEY_HIST, []);
+let history = await store.get(KEY_HIST, []);
 const say = (text) => (statusEl.textContent = text);
 
-function persistHistory() {
-  while (!store.set(KEY_HIST, history) && history.length > 1) history = history.slice(0, Math.ceil(history.length / 2));
+/**
+ * Geçmişi yazar. Depo dolarsa en eski sürümleri atarak yeniden dener ve kaç sürümün atıldığını döner;
+ * başka bir hatada sürüm atılmaz.
+ */
+async function persistHistory() {
+  const before = history.length;
+  for (;;) {
+    const res = await store.set(KEY_HIST, history);
+    if (res.ok || res.reason !== 'quota' || history.length <= 1) break;
+    history = history.slice(0, Math.ceil(history.length / 2));
+  }
+  return before - history.length;
 }
 
 /** Anlık görüntü alır; gerçekten yeni bir sürüm eklendiyse true. */
@@ -61,7 +60,11 @@ function snapshot(label = '', auto = false) {
   const before = history[0]?.id;
   history = addSnapshot(history, { title: titleInput.value, html: editor.innerHTML, auto, label });
   const added = history[0]?.id !== before;
-  if (added) persistHistory();
+  if (added) {
+    persistHistory().then((dropped) => {
+      if (dropped) say(`Depo dolu: en eski ${dropped} sürüm silindi. İndir ile yedek almayı unutma.`);
+    });
+  }
   return added;
 }
 
@@ -73,15 +76,25 @@ function changed() {
   saveTimer = setTimeout(saveNow, 600);
 }
 
+/**
+ * Belgeyi hemen yazar. Yazma işlemi çağrı anında başlar (sayfa kapanırken de tamamlanması için);
+ * sonuç geldiğinde durum satırı güncellenir.
+ */
 function saveNow() {
   clearTimeout(saveTimer);
-  const ok = store.set(KEY_DOC, { title: titleInput.value, html: editor.innerHTML, at: Date.now() });
-  if (!ok) {
-    say('Kaydedilemedi: tarayıcı deposu dolu. Büyük görselleri silip İndir ile yedek al.');
-    return;
-  }
-  snapshot('', true);
-  say(`Kaydedildi · ${formatTime(Date.now())}`);
+  const at = Date.now();
+  const pending = store.set(KEY_DOC, { title: titleInput.value, html: editor.innerHTML, at });
+  snapshot('', true); // geçmiş bellekte hemen güncellenir (geçmiş penceresi beklemeden görsün), ayrı yazılır
+  return pending.then((res) => {
+    if (!res.ok) {
+      say(res.reason === 'quota'
+        ? 'Kaydedilemedi: tarayıcı deposu dolu. Büyük görselleri silip İndir ile yedek al.'
+        : 'Kaydedilemedi: tarayıcı deposuna yazılamadı. İndir ile yedek al.');
+      return false;
+    }
+    say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}`);
+    return true;
+  });
 }
 
 function updateCount() {
@@ -673,8 +686,9 @@ document.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   if (key === 's') {
     e.preventDefault();
-    saveNow();
-    say(snapshot('elle') ? `Sürüm kaydedildi · ${formatTime(Date.now())}` : 'Kaydedildi; değişiklik yok.');
+    const saving = saveNow();
+    const added = snapshot('elle');
+    saving.then((ok) => ok && say(added ? `Sürüm kaydedildi · ${formatTime(Date.now())}` : 'Kaydedildi; değişiklik yok.'));
   } else if (key === 'f') {
     e.preventDefault();
     openFind();
@@ -691,7 +705,7 @@ addEventListener('beforeunload', saveNow);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
 
 // ---------- Başlangıç ----------
-const saved = store.get(KEY_DOC, null);
+const saved = await store.get(KEY_DOC, null);
 if (saved?.html) {
   editor.innerHTML = sanitize(saved.html);
   titleInput.value = saved.title || '';
@@ -700,5 +714,6 @@ if (saved?.html) {
 } else {
   editor.innerHTML = WELCOME;
 }
+if (store.kind === 'memory') say('Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.');
 refreshCode(true);
 updateCount();

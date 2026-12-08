@@ -4,6 +4,18 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ## [Yayımlanmadı]
 
+### Eklendi
+
+- Depo katmanı `src/storage.js`. IndexedDB, `localStorage` ve bellek sürücüleri aynı sözleşmeyi uygular. Sırayla en iyisi seçilir; IndexedDB'de değerler JSON'a çevrilmeden (yapısal kopya) saklanır.
+- Önceki sürümün `localStorage` verisi ilk açılışta IndexedDB'ye taşınır. Her değer yazıldıktan sonra geri okunup karşılaştırılır. Hedefte değeri olan anahtar ezilmez, eski kopya yedek olarak kalır, göç bir kez yapılır.
+- Kalıcı depo izni isteği (`navigator.storage.persist`).
+- Depo sözleşme testleri (`test/storage-contract.js`): Node'da bellek ve `localStorage` için, tarayıcıda IndexedDB için (`test/tarayici/depo.html`) aynı denetimler çalışır.
+
+### Değişti
+
+- Depo dolunca atılan sürümlerin sayısı artık durum satırında bildiriliyor. Kota dışındaki yazma hatalarında sürüm atılmıyor.
+- Hiçbir depo kullanılamıyorsa (bellek) kullanıcı, yazdıklarının saklanmayacağı konusunda uyarılıyor.
+
 ## [0.1.0] - 2026-12-07
 
 İlk sürüm. Daha önceki TextEditor örneğinin baştan yazılmış hali.
