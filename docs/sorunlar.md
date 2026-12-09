@@ -6,8 +6,9 @@ v0.1.0 kod incelemesinde bulunanlar (7 Aralık 2026). Her madde düzeltildiğind
 
 ## Hatalar ve riskler
 
-- [ ] **yüksek · İki sekme birbirini ezer.** Aynı tarayıcıda Defter iki sekmede açıksa, her biri kendi içeriğini aynı anahtara yazar; son kaydeden ötekinin yazdıklarını siler. `storage` olayı dinlenmiyor. Çözüm: başka sekmede değişiklik olunca uyarmak ve sekmeler arası kilit (BroadcastChannel).
+- [x] **yüksek · İki sekme birbirini ezer.** _(Düzeltildi: tek yazar. Kilidi tutan sekme yazar, ötekiler salt okunur izler ve kayıtları canlı alır; "Burada düzenle" ile devralınır. Ayrıntı `src/tabs.js`.)_ Aynı tarayıcıda Defter iki sekmede açıksa, her biri kendi içeriğini aynı anahtara yazar; son kaydeden ötekinin yazdıklarını siler. `storage` olayı dinlenmiyor. Çözüm: başka sekmede değişiklik olunca uyarmak ve sekmeler arası kilit (BroadcastChannel).
 - [x] **orta · Geçmiş sessizce kısalıyor.** _(Düzeltildi: atılan sürüm sayısı bildiriliyor, yalnız kota hatasında atılıyor.)_ Depo dolunca sürüm geçmişi kaydedilene kadar yarıya indiriliyor; eski sürümler kullanıcıya söylenmeden siliniyor. Çözüm: kaç sürümün atıldığını bildirmek.
+- [x] **orta · Görsel araç çubuğu hiç gizlenmiyordu.** _(Düzeltildi.)_ `.gorsel-bar` için verilen `display: flex`, `hidden` özniteliğini eziyordu; görsel seçili değilken de sayfanın altında boş bir çubuk duruyordu.
 - [ ] **orta · Görseller depoyu hızla doldurur.** _(Kısmen: depo IndexedDB'ye geçti, sınır ~5 MB'tan yüzlerce MB'a çıktı. Görselleri ayrı saklama hâlâ açık.)_ Görseller belgeye base64 olarak gömülüyor ve her sürümde tekrar saklanıyor; ~5 MB'lık localStorage birkaç görselle doluyor. Çözüm: IndexedDB ve görselleri ayrı saklama (yol haritası Faz 01).
 - [ ] **orta · `execCommand` kullanımdan kalkmış bir API.** Bugün bütün tarayıcılar destekliyor ama standart dışı. Uzun vadede kendi komut katmanı (Input Events, Selection API) gerekecek.
 - [ ] **düşük · Düzenli ifadede donma.** Bul-değiştir'e yazılan felaket geri izlemeli bir ifade (örneğin `(a+)+$`) sekmeyi dondurabilir. Çözüm: uzun metinde aramayı parçalara bölmek ya da uyarmak.

@@ -174,10 +174,40 @@ button, input, select { font: inherit; color: inherit; }
   border-radius: 8px;
   box-shadow: var(--golge);
 }
+.gorsel-bar[hidden] { display: none; }
 .gorsel-bar button { border: 0; background: transparent; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
 .gorsel-bar button:hover { background: var(--vurgu-acik); }
 
 /* Alt şerit */
+/* İki sekme: izleyici sekmede şerit ve salt okunur görünüm */
+.sekme-uyari {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--cizgi);
+  background: var(--vurgu-acik);
+  color: var(--murekkep);
+  font-size: 14px;
+}
+.sekme-uyari[hidden] { display: none; }
+.sekme-uyari svg { flex: none; color: var(--vurgu); }
+.sekme-uyari p { flex: 1; margin: 0; }
+.sekme-uyari button { flex: none; min-height: 32px; padding: 0 12px; border: 1px solid var(--cizgi); border-radius: 6px; background: var(--kagit); color: inherit; font: inherit; cursor: pointer; }
+.sekme-uyari button.ana { border-color: var(--vurgu); background: var(--vurgu); color: #fff; font-weight: 600; }
+.sekme-uyari button:disabled { opacity: 0.6; cursor: progress; }
+.sekme-uyari[data-tur='cakisma'] { background: color-mix(in srgb, var(--vurgu) 24%, var(--kagit)); }
+.salt-okunur .arac { opacity: 0.45; }
+.salt-okunur .sayfa { caret-color: transparent; }
+.salt-okunur .baslik { cursor: default; }
+@media (max-width: 640px) {
+  .sekme-uyari { flex-wrap: wrap; }
+  .sekme-uyari p { flex-basis: calc(100% - 30px); }
+}
+
 .alt {
   position: sticky;
   bottom: 0;

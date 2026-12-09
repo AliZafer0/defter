@@ -9,6 +9,7 @@ import { buildPattern, matchesIn, textNodes } from './find.js';
 import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
 import { openStore } from './storage.js';
+import { coordinateTabs } from './tabs.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -41,11 +42,24 @@ if (store.kind === 'indexeddb') navigator.storage?.persist?.().catch(() => {});
 let history = await store.get(KEY_HIST, []);
 const say = (text) => (statusEl.textContent = text);
 
+// ---------- Sekmeler ----------
+// Aynı belge birden çok sekmede açıksa yalnız biri yazar; ötekiler salt okunur izler (tabs.js).
+let role = 'yazar';
+let tabs = null;
+const READER_TEXT = 'Bu belge başka bir sekmede açık. Burada yalnız okuyabilirsin; orada yazılanlar buraya da gelir.';
+/** İzleyici sekmede düzenleme denemesini durdurur. */
+function readOnly() {
+  if (role === 'yazar') return false;
+  say('Salt okunur: düzenlemek için "Burada düzenle".');
+  return true;
+}
+
 /**
  * Geçmişi yazar. Depo dolarsa en eski sürümleri atarak yeniden dener ve kaç sürümün atıldığını döner;
  * başka bir hatada sürüm atılmaz.
  */
 async function persistHistory() {
+  if (role !== 'yazar') return 0;
   const before = history.length;
   for (;;) {
     const res = await store.set(KEY_HIST, history);
@@ -57,6 +71,7 @@ async function persistHistory() {
 
 /** Anlık görüntü alır; gerçekten yeni bir sürüm eklendiyse true. */
 function snapshot(label = '', auto = false) {
+  if (role !== 'yazar') return false;
   const before = history[0]?.id;
   history = addSnapshot(history, { title: titleInput.value, html: editor.innerHTML, auto, label });
   const added = history[0]?.id !== before;
@@ -70,6 +85,7 @@ function snapshot(label = '', auto = false) {
 
 let saveTimer = 0;
 function changed() {
+  if (readOnly()) return;
   say('Kaydediliyor…');
   updateCount();
   clearTimeout(saveTimer);
@@ -80,8 +96,9 @@ function changed() {
  * Belgeyi hemen yazar. Yazma işlemi çağrı anında başlar (sayfa kapanırken de tamamlanması için);
  * sonuç geldiğinde durum satırı güncellenir.
  */
-function saveNow() {
+function saveNow(force = false) {
   clearTimeout(saveTimer);
+  if (role !== 'yazar' && force !== true) return Promise.resolve(false);
   const at = Date.now();
   const pending = store.set(KEY_DOC, { title: titleInput.value, html: editor.innerHTML, at });
   snapshot('', true); // geçmiş bellekte hemen güncellenir (geçmiş penceresi beklemeden görsün), ayrı yazılır
@@ -92,7 +109,8 @@ function saveNow() {
         : 'Kaydedilemedi: tarayıcı deposuna yazılamadı. İndir ile yedek al.');
       return false;
     }
-    say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}`);
+    tabs?.announceSave(at);
+    if (role === 'yazar') say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}`);
     return true;
   });
 }
@@ -254,6 +272,7 @@ async function imageData(file) {
 }
 
 async function insertImages(files) {
+  if (readOnly()) return;
   const images = [...files].filter((f) => f.type.startsWith('image/'));
   if (!images.length) return;
   say('Görsel ekleniyor…');
@@ -409,6 +428,7 @@ templateGrid.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-sablon]');
   if (!btn) return;
   $('#sablonlar').close();
+  if (readOnly()) return;
   insertHTML(TEMPLATES.find((t) => t.id === btn.dataset.sablon).html);
   refreshCode(true);
 });
@@ -453,7 +473,7 @@ $('#surum-kaydet').addEventListener('click', () => {
 });
 $('#surum-yukle').addEventListener('click', () => {
   const snap = history.find((s) => s.id === previewId);
-  if (!snap) return;
+  if (!snap || readOnly()) return;
   snapshot('geri dönmeden önce');
   editor.innerHTML = sanitize(snap.html);
   titleInput.value = snap.title || '';
@@ -517,6 +537,7 @@ function step(dir) {
   paintHits();
 }
 function replaceOne() {
+  if (readOnly()) return;
   if (find.cur < 0) return step(1);
   const h = find.hits[find.cur];
   if (!h || !h.node.isConnected) return computeHits();
@@ -531,6 +552,7 @@ function replaceOne() {
   if (find.hits.length) paintHits();
 }
 function replaceAll() {
+  if (readOnly()) return;
   const p = findPattern();
   if (!p) return;
   const replacement = $('#bul-yeni').value;
@@ -611,6 +633,7 @@ function exportHTML() {
 }
 
 async function openFile(file) {
+  if (readOnly()) return;
   if (file.size > 5_000_000) return say('Dosya çok büyük (en çok 5 MB).');
   const text = await file.text();
   let html;
@@ -640,6 +663,7 @@ $('#belge-dosya').addEventListener('change', (e) => {
 // ---------- Komutlar ----------
 const actions = {
   yeni() {
+    if (readOnly()) return;
     if (!editor.textContent.trim() && !editor.querySelector('img')) return;
     snapshot('yeni belgeden önce');
     editor.innerHTML = '<p><br></p>';
@@ -701,8 +725,94 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-addEventListener('beforeunload', saveNow);
+addEventListener('beforeunload', () => saveNow());
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
+
+// ---------- Sekmeler arası ----------
+/** Belgeyi ve geçmişi depodan yeniden okur (izleyici sekmede ve yazarlık bu sekmeye geçince). */
+async function loadFromStore() {
+  const [saved, hist] = await Promise.all([store.get(KEY_DOC, null), store.get(KEY_HIST, [])]);
+  history = hist;
+  const scroller = document.scrollingElement;
+  const y = scroller.scrollTop;
+  if (saved?.html != null) {
+    editor.innerHTML = sanitize(saved.html);
+    titleInput.value = saved.title || '';
+    document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
+  }
+  refreshCode(true);
+  updateCount();
+  scroller.scrollTop = y;
+  return saved;
+}
+
+const banner = $('#sekme-uyari');
+function showBanner(kind) {
+  banner.hidden = !kind;
+  banner.dataset.tur = kind || '';
+  $('#sekme-metin').textContent = kind === 'cakisma'
+    ? 'Bu belge başka bir sekmede değişti. Burada kaydedersen oradaki değişiklikler silinir.'
+    : READER_TEXT;
+  $('#sekme-devral').hidden = kind !== 'izleyici';
+  $('#sekme-yukle').hidden = kind !== 'cakisma';
+  $('#sekme-koru').hidden = kind !== 'cakisma';
+}
+
+const EDIT_CONTROLS = '.arac button, .arac select, .arac input, .gorsel-bar button, [data-action="yeni"], [data-action="ac"], [data-action="sablon"], [data-bul="degistir"], [data-bul="tumu"], #bul-yeni, #surum-yukle';
+async function applyRole(next, why) {
+  role = next;
+  const reader = role === 'izleyici';
+  document.body.classList.toggle('salt-okunur', reader);
+  editor.contentEditable = reader ? 'false' : 'true';
+  editor.setAttribute('aria-readonly', String(reader));
+  titleInput.readOnly = reader;
+  for (const el of document.querySelectorAll(EDIT_CONTROLS)) el.disabled = reader;
+  showBanner(reader ? 'izleyici' : null);
+  if (reader) {
+    clearTimeout(saveTimer);
+    say(why === 'devretti' ? 'Yazma öteki sekmeye geçti. Burada salt okunur.' : 'Salt okunur: belge başka bir sekmede açık.');
+    return;
+  }
+  // Yazarlık bu sekmeye geçti: öteki sekmenin son halini al.
+  if (why === 'sira' || why === 'devraldi') {
+    await loadFromStore();
+    say('Yazma bu sekmeye geçti.');
+    if (why === 'devraldi') editor.focus();
+  }
+}
+
+$('#sekme-devral').addEventListener('click', async () => {
+  const btn = $('#sekme-devral');
+  btn.disabled = true;
+  say('Öteki sekme kaydediyor…');
+  await tabs.takeOver();
+  btn.disabled = false;
+});
+$('#sekme-yukle').addEventListener('click', async () => {
+  snapshot('öteki sekmenin halini yüklemeden önce');
+  await loadFromStore();
+  showBanner(null);
+  say('Öteki sekmenin hali yüklendi. Seninki geçmişte duruyor.');
+});
+$('#sekme-koru').addEventListener('click', () => {
+  showBanner(null);
+  saveNow();
+});
+
+// Bellek deposunda her sekmenin verisi ayrıdır; eşgüdüm yalnız ortak depoda anlamlı.
+tabs = coordinateTabs(store.kind === 'memory' ? { locks: null, Channel: null } : {
+  onRole: (next, why) => applyRole(next, why),
+  onRemoteSave: (msg, current) => {
+    if (current === 'izleyici') {
+      loadFromStore().then(() => say(`Öteki sekmede kaydedildi · ${formatTime(msg.at)}`));
+    } else {
+      showBanner('cakisma'); // Web Locks olmayan eski tarayıcı: iki sekme de yazar
+    }
+  },
+  beforeHandOver: () => saveNow(true),
+});
+await tabs.start();
+addEventListener('pagehide', () => tabs.close());
 
 // ---------- Başlangıç ----------
 const saved = await store.get(KEY_DOC, null);
@@ -710,7 +820,7 @@ if (saved?.html) {
   editor.innerHTML = sanitize(saved.html);
   titleInput.value = saved.title || '';
   document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
-  say(`Son kayıt · ${formatTime(saved.at || Date.now())}`);
+  if (role === 'yazar') say(`Son kayıt · ${formatTime(saved.at || Date.now())}`);
 } else {
   editor.innerHTML = WELCOME;
 }

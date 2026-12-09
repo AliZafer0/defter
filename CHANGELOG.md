@@ -9,7 +9,13 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Depo katmanı `src/storage.js`. IndexedDB, `localStorage` ve bellek sürücüleri aynı sözleşmeyi uygular. Sırayla en iyisi seçilir; IndexedDB'de değerler JSON'a çevrilmeden (yapısal kopya) saklanır.
 - Önceki sürümün `localStorage` verisi ilk açılışta IndexedDB'ye taşınır. Her değer yazıldıktan sonra geri okunup karşılaştırılır. Hedefte değeri olan anahtar ezilmez, eski kopya yedek olarak kalır, göç bir kez yapılır.
 - Kalıcı depo izni isteği (`navigator.storage.persist`).
+- Sekmeler arası tek yazar (`src/tabs.js`). Defter birden çok sekmede açıksa Web Locks kilidini tutan sekme yazar, ötekiler belgeyi salt okunur gösterir. Yazarın her kaydı BroadcastChannel ile duyurulur, izleyiciler belgeyi canlı yeniler. İzleyici sekmede "Burada düzenle" seçilirse yazar önce yazmayı keser ve kaydeder, sonra kilit devralana geçer; yazar yanıt vermezse kilit süre dolunca alınır. Yazar sekme kapanınca sıradaki sekme kendiliğinden yazar olur. Web Locks olmayan tarayıcıda başka sekmedeki kayıt çakışma olarak bildirilir ("Onu yükle" / "Benimkini koru").
 - Depo sözleşme testleri (`test/storage-contract.js`): Node'da bellek ve `localStorage` için, tarayıcıda IndexedDB için (`test/tarayici/depo.html`) aynı denetimler çalışır.
+
+### Düzeltildi
+
+- İki sekme birbirinin yazdıklarını eziyordu (sorun listesindeki yüksek önemli madde).
+- Görsel araç çubuğu, görsel seçili değilken de sayfanın altında görünüyordu.
 
 ### Değişti
 
