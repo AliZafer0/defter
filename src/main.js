@@ -10,6 +10,7 @@ import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
 import { openStore } from './storage.js';
 import { coordinateTabs } from './tabs.js';
+import { createImageStore } from './images.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -42,6 +43,33 @@ if (store.kind === 'indexeddb') navigator.storage?.persist?.().catch(() => {});
 let history = await store.get(KEY_HIST, []);
 const say = (text) => (statusEl.textContent = text);
 
+// Görseller belgeden ayrı saklanır (images.js): depodaki HTML gorsel:<id>, editördeki blob: adresi taşır.
+const images = createImageStore(store);
+/** Editörün depoya yazılacak hali. */
+const storedHTML = () => images.toStored(editor.innerHTML);
+/** Depodaki ya da dışarıdan gelen HTML'i editöre koyar; görselleri depodan açar, gömülü olanları depoya alır. */
+async function setEditor(html) {
+  editor.innerHTML = await images.toDisplay(sanitize(html));
+  return adoptImages();
+}
+/** Editördeki data: ve yabancı blob: görselleri depoya alır. Değişiklik olduysa true. */
+async function adoptImages() {
+  const res = await images.adopt(editor.querySelectorAll('img'));
+  if (res.failed === 'quota') say('Görsel saklanamadı: tarayıcı deposu dolu. İndir ile yedek al.');
+  return res.changed > 0;
+}
+
+// Kullanılmayan görselleri toplama: yalnız yazar sekme, kayıtlardan bir süre sonra.
+let collectTimer = 0;
+function scheduleCollect() {
+  if (role !== 'yazar') return;
+  clearTimeout(collectTimer);
+  collectTimer = setTimeout(() => {
+    if (role !== 'yazar') return;
+    images.collect([storedHTML(), ...history.map((s) => s.html)]).then((n) => n && console.info(`Defter: kullanılmayan ${n} görsel silindi.`));
+  }, 5000);
+}
+
 // ---------- Sekmeler ----------
 // Aynı belge birden çok sekmede açıksa yalnız biri yazar; ötekiler salt okunur izler (tabs.js).
 let role = 'yazar';
@@ -66,6 +94,7 @@ async function persistHistory() {
     if (res.ok || res.reason !== 'quota' || history.length <= 1) break;
     history = history.slice(0, Math.ceil(history.length / 2));
   }
+  scheduleCollect();
   return before - history.length;
 }
 
@@ -73,7 +102,7 @@ async function persistHistory() {
 function snapshot(label = '', auto = false) {
   if (role !== 'yazar') return false;
   const before = history[0]?.id;
-  history = addSnapshot(history, { title: titleInput.value, html: editor.innerHTML, auto, label });
+  history = addSnapshot(history, { title: titleInput.value, html: storedHTML(), auto, label });
   const added = history[0]?.id !== before;
   if (added) {
     persistHistory().then((dropped) => {
@@ -100,7 +129,9 @@ function saveNow(force = false) {
   clearTimeout(saveTimer);
   if (role !== 'yazar' && force !== true) return Promise.resolve(false);
   const at = Date.now();
-  const pending = store.set(KEY_DOC, { title: titleInput.value, html: editor.innerHTML, at });
+  const html = storedHTML();
+  // Geri al ile dönen görsel toplanmış olabilir: bellekteki kopyası yeniden yazılır.
+  const pending = images.ensure(html).then(() => store.set(KEY_DOC, { title: titleInput.value, html, at }));
   snapshot('', true); // geçmiş bellekte hemen güncellenir (geçmiş penceresi beklemeden görsün), ayrı yazılır
   return pending.then((res) => {
     if (!res.ok) {
@@ -110,6 +141,7 @@ function saveNow(force = false) {
       return false;
     }
     tabs?.announceSave(at);
+    scheduleCollect();
     if (role === 'yazar') say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}`);
     return true;
   });
@@ -250,37 +282,33 @@ editor.addEventListener('keydown', (e) => {
 });
 
 // ---------- Görseller ----------
-const readDataURL = (blob) =>
-  new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = reject;
-    r.readAsDataURL(blob);
-  });
-
-/** Görseli en çok 1600 piksele küçültüp data: adresi olarak döndürür. */
-async function imageData(file) {
+/** Görseli en çok 1600 piksele küçültüp Blob olarak döndürür. */
+async function imageBlob(file) {
   if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error('desteklenmeyen biçim');
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, MAX_IMAGE / Math.max(bmp.width, bmp.height));
-  if (scale === 1 && file.size < 300_000) return readDataURL(file);
+  if (scale === 1 && file.size < 300_000) return new Blob([file], { type: file.type });
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bmp.width * scale);
   canvas.height = Math.round(bmp.height * scale);
   canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  return file.type === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85);
+  const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('çizilemedi'))), type, 0.85));
 }
 
 async function insertImages(files) {
   if (readOnly()) return;
-  const images = [...files].filter((f) => f.type.startsWith('image/'));
-  if (!images.length) return;
+  const picked = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!picked.length) return;
   say('Görsel ekleniyor…');
   let html = '';
-  for (const file of images) {
+  for (const file of picked) {
     try {
-      html += `<p><img src="${await imageData(file)}" alt="${escapeHtml(file.name.replace(/\.[^.]+$/, ''))}" class="img-center"></p>`;
-    } catch {
+      const res = await images.put(await imageBlob(file));
+      if (!res.ok) say(res.reason === 'quota' ? 'Görsel saklanamadı: tarayıcı deposu dolu.' : `${file.name} saklanamadı.`);
+      html += `<p><img src="${res.url}" alt="${escapeHtml(file.name.replace(/\.[^.]+$/, ''))}" class="img-center"></p>`;
+    } catch (err) {
+      console.warn('Defter: görsel eklenemedi', file.name, err);
       say(`${file.name} eklenemedi.`);
     }
   }
@@ -361,6 +389,8 @@ editor.addEventListener('paste', (e) => {
   if (closestIn(getSelection().anchorNode, 'pre') || !html) document.execCommand('insertText', false, text);
   else document.execCommand('insertHTML', false, sanitize(html));
   changed();
+  // Yapıştırılan gömülü görseller depoya alınır, editörde blob: adresiyle kalır.
+  adoptImages().then((moved) => moved && changed());
 });
 
 editor.addEventListener('input', () => {
@@ -463,7 +493,9 @@ $('#surumler').addEventListener('click', (e) => {
   if (!btn) return;
   previewId = btn.dataset.surum;
   const snap = history.find((s) => s.id === previewId);
-  $('#onizleme').innerHTML = sanitize(snap.html);
+  images.toDisplay(sanitize(snap.html)).then((html) => {
+    if (previewId === snap.id) $('#onizleme').innerHTML = html;
+  });
   $('#surum-yukle').disabled = false;
   renderHistory();
 });
@@ -471,11 +503,11 @@ $('#surum-kaydet').addEventListener('click', () => {
   say(snapshot('elle') ? 'Sürüm kaydedildi.' : 'Değişiklik yok; sürüm zaten kayıtlı.');
   renderHistory();
 });
-$('#surum-yukle').addEventListener('click', () => {
+$('#surum-yukle').addEventListener('click', async () => {
   const snap = history.find((s) => s.id === previewId);
   if (!snap || readOnly()) return;
   snapshot('geri dönmeden önce');
-  editor.innerHTML = sanitize(snap.html);
+  await setEditor(snap.html);
   titleInput.value = snap.title || '';
   $('#gecmis').close();
   refreshCode(true);
@@ -620,10 +652,11 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #d8ccb8;padding
 img{max-width:100%;height:auto;display:block}.img-left{margin-right:auto}.img-center{margin:0 auto}.img-right{margin-left:auto}
 a{color:#a5481a}hr{border:0;border-top:1px solid #d8ccb8;margin:2rem 0}`;
 
-function exportHTML() {
+async function exportHTML() {
   refreshCode(true);
   const title = escapeHtml(titleInput.value || 'Adsız belge');
-  const body = sanitize(editor.innerHTML);
+  // Görseller dosyanın içine gömülür; indirilen HTML tek başına açılır.
+  const body = await images.toExport(sanitize(editor.innerHTML));
   download(
     `${slug(titleInput.value)}.html`,
     'text/html',
@@ -649,7 +682,7 @@ async function openFile(file) {
       .join('');
   }
   snapshot('dosya açmadan önce');
-  editor.innerHTML = html || '<p><br></p>';
+  await setEditor(html || '<p><br></p>');
   titleInput.value = title;
   refreshCode(true);
   changed();
@@ -736,7 +769,7 @@ async function loadFromStore() {
   const scroller = document.scrollingElement;
   const y = scroller.scrollTop;
   if (saved?.html != null) {
-    editor.innerHTML = sanitize(saved.html);
+    await setEditor(saved.html);
     titleInput.value = saved.title || '';
     document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
   }
@@ -817,7 +850,8 @@ addEventListener('pagehide', () => tabs.close());
 // ---------- Başlangıç ----------
 const saved = await store.get(KEY_DOC, null);
 if (saved?.html) {
-  editor.innerHTML = sanitize(saved.html);
+  // Eski kayıtta gömülü (data:) görseller varsa depoya alınır; ilk kayıtta belge küçülür.
+  if (await setEditor(saved.html)) changed();
   titleInput.value = saved.title || '';
   document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
   if (role === 'yazar') say(`Son kayıt · ${formatTime(saved.at || Date.now())}`);
@@ -827,3 +861,17 @@ if (saved?.html) {
 if (store.kind === 'memory') say('Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.');
 refreshCode(true);
 updateCount();
+
+// Eski sürümler görselleri gömülü (data:) taşıyorsa bir kez depoya alınır; geçmiş birkaç kat küçülür.
+if (role === 'yazar' && history.some((s) => s.html.includes('src="data:image/'))) {
+  const moved = [];
+  let ok = true;
+  for (const s of history) {
+    const res = await images.extract(s.html);
+    ok &&= res.ok;
+    moved.push(res.ok ? { ...s, html: res.html } : s);
+  }
+  history = moved;
+  await persistHistory();
+  if (!ok) console.warn('Defter: bazı eski görseller depoya alınamadı, sürümde gömülü kaldı.');
+}

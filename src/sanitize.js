@@ -18,7 +18,8 @@ const ALLOWED = {
 const STYLES = new Set(['color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'text-align', 'width']);
 const CLASSES = /^(tok-[ckns]|img-(left|center|right))$/;
 const SAFE_URL = /^(https?:|mailto:|#)/i;
-const SAFE_IMG = /^(data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$|https?:)/i;
+// gorsel:<sha256> depodaki görsel (images.js), blob: editörde gösterilen hali (yalnız aynı köken açabilir).
+const SAFE_IMG = /^(data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$|https?:|gorsel:[0-9a-f]{64}$|blob:)/i;
 
 function cleanStyle(value) {
   const out = [];

@@ -28,7 +28,7 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 - **Bul ve değiştir:** büyük/küçük harf, Türkçe harflerle tam sözcük, düzenli ifade; eşleşmeler sayfada boyanır.
 - **Birden çok sekme:** Defter iki sekmede açıksa yalnız biri yazar, öteki salt okunur izler ve yazılanları canlı görür. "Burada düzenle" ile yazma o sekmeye geçer; yazan sekme kapanınca öteki kendiliğinden devralır. Böylece bir sekme ötekinin yazdıklarını silemez.
 - **Otomatik kayıt ve sürüm geçmişi:** her değişiklik bir saniye içinde kaydedilir. Beş dakikada bir kendiliğinden, `Ctrl+S` ile istediğin an sürüm alınır; son 30 sürüm önizlenip geri yüklenebilir.
-- **Görseller:** düğmeyle, sürükle-bırakla ya da yapıştırarak; büyük görseller 1600 piksele küçültülür, tıklayınca hizalama ve genişlik seçenekleri çıkar.
+- **Görseller:** düğmeyle, sürükle-bırakla ya da yapıştırarak; büyük görseller 1600 piksele küçültülür, tıklayınca hizalama ve genişlik seçenekleri çıkar. Görseller belgeden ayrı saklanır: sürüm geçmişi şişmez, aynı görsel bir kez yer kaplar.
 - **Dosya:** HTML ya da düz metin olarak indir, HTML/metin dosyası aç, yazdır ya da PDF'e kaydet.
 - **Koyu tema:** sistem ayarına uyar.
 
@@ -39,6 +39,7 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 - **Bul-değiştir:** Arama HTML'de değil metin düğümlerinde yapılır; etiketlere ve özniteliklere hiç dokunulmaz. Eşleşmeler CSS Custom Highlight API ile boyanır.
 - **Güvenli geri dönüş:** Riskli işlemlerden (tümünü değiştir, dosya açma, yeni belge, sürüme dönme) önce kendiliğinden sürüm alınır.
 - **Depo:** Belge ve sürümler [`src/storage.js`](src/storage.js) üzerinden saklanır. Bu katman tarayıcıdaki en iyi depoyu seçer: önce IndexedDB (yüzlerce MB, değerler JSON'a çevrilmeden saklanır), açılamazsa `localStorage`, o da kapalıysa bellek. Bellekte kalınca Defter, yazılanların sayfa kapanınca silineceğini söyler. Editör hangi deponun çalıştığını bilmez, üçü de aynı sözleşmeyi uygular. Önceki sürümün `localStorage`'daki verisi ilk açılışta IndexedDB'ye taşınır: her değer yazıldıktan sonra geri okunup karşılaştırılır, eski kopya yedek olarak silinmez.
+- **Görseller:** Belge ve sürümler görseli içerik özetiyle anar (`<img src="gorsel:<sha256>">`); görselin kendisi `defter:gorsel:<sha256>` anahtarında, IndexedDB'de Blob olarak durur ([`src/images.js`](src/images.js); `localStorage`'da data: metni). Editörde görseller `blob:` adresiyle gösterilir, kayıtta yeniden özete çevrilir. Aynı içerik aynı anahtara düştüğü için görsel kaç sürümde geçerse geçsin bir kez saklanır. Hiçbir belge ya da sürümde anılmayan görseller yazar sekmede kayıttan birkaç saniye sonra silinir; geri al ile dönen görsel bir sonraki kayıtta yeniden yazılır. İndirilen HTML'de görseller data: adresi olarak gömülüdür, dosya tek başına açılır.
 - **Sekmeler:** Yazma hakkı bir kilide bağlıdır ([`src/tabs.js`](src/tabs.js), Web Locks API). Kilidi tutan sekme yazar, ötekiler sıraya girer ve belgeyi salt okunur gösterir. Yazar kapanınca tarayıcı kilidi bırakır ve sıradaki sekme yazar olur. Yazar her kayıttan sonra BroadcastChannel ile haber verir, izleyiciler belgeyi depodan yeniden okur. Devralmada izleyici bir istek gönderir. Yazar önce yazmayı keser ve kaydeder, sonra "bıraktım" der; isteyen sekme kilidi `steal` ile alır. Yazar yanıt vermezse (donmuş sekme) bir buçuk saniye sonra kilit yine alınır. Devralan gelmezse yazarlık eski sekmeye geri döner. Web Locks olmayan eski tarayıcılarda iki sekme de yazar kalır, ama başka sekmedeki kayıt çakışma olarak bildirilir.
 - **Kod renklendirici:** Tek bir düzenli ifadeyle yorumları, metinleri, sayıları ve sözcükleri ayırır, çıktıyı kaçışlı HTML olarak üretir ([`src/highlight.js`](src/highlight.js)).
 - **Sınırlar:**
@@ -57,6 +58,7 @@ defter/
 │  ├─ highlight.js     kod renklendirici (saf işlev)
 │  ├─ find.js          arama kalıbı ve metin düğümleri
 │  ├─ history.js       sürüm geçmişi (saf işlevler)
+│  ├─ images.js        görsel deposu: içerik özetiyle saklama, blob:/gorsel:/data: çevirisi, toplama
 │  ├─ storage.js       depo katmanı: IndexedDB, localStorage, bellek; eski veriyi taşıma
 │  ├─ tabs.js          sekmeler arası tek yazar: Web Locks kilidi, BroadcastChannel haberleri, devralma
 │  └─ templates.js     şablonlar
