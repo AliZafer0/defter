@@ -8,7 +8,8 @@ import { highlight, escapeHtml } from './highlight.js';
 import { buildPattern, matchesIn, textNodes } from './find.js';
 import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
-import { openStore } from './storage.js';
+import { openStore, createMemoryStore } from './storage.js';
+import { openLibrary } from './documents.js';
 import { coordinateTabs } from './tabs.js';
 import { createImageStore } from './images.js';
 
@@ -18,8 +19,6 @@ const titleInput = $('#baslik');
 const statusEl = $('#durum');
 const countEl = $('#sayac');
 
-const KEY_DOC = 'defter:belge';
-const KEY_HIST = 'defter:surumler';
 const MAX_IMAGE = 1600;
 
 const WELCOME = `<h1>Defter</h1>
@@ -40,8 +39,20 @@ if (migration?.moved.length) console.info('Defter: localStorage verisi IndexedDB
 // Tarayıcıdan, yer daralınca bu sitenin verisini silmemesini iste (izin verilmezse bir şey değişmez).
 if (store.kind === 'indexeddb') navigator.storage?.persist?.().catch(() => {});
 
-let history = await store.get(KEY_HIST, []);
 const say = (text) => (statusEl.textContent = text);
+
+// Belgeler (documents.js): her belge ve geçmişi kendi anahtarında. Eski tek belge ilk açılışta taşınır;
+// aynı anda açılan iki sekme ikişer kez taşımasın diye bu adım kilit altında yapılır.
+const openDocs = (s) => (navigator.locks ? navigator.locks.request('defter:kutuphane', () => openLibrary(s)) : openLibrary(s));
+let { library, report: libReport, error: libError } = await openDocs(store).catch((error) => ({ library: null, error }));
+if (libReport?.migrated) console.info('Defter: tek belge çoklu belge düzenine taşındı (eski anahtarlar yedek olarak duruyor).');
+if (!library) {
+  // Taşıma doğrulanamadı ya da depo yazmıyor: eski veriye dokunmadan bellekte boş bir belgeyle aç.
+  console.error('Defter: belgeler açılamadı', libError);
+  ({ library } = await openLibrary(createMemoryStore()));
+}
+let docId = library.active;
+let history = (await library.load(docId)).history;
 
 // Görseller belgeden ayrı saklanır (images.js): depodaki HTML gorsel:<id>, editördeki blob: adresi taşır.
 const images = createImageStore(store);
@@ -66,7 +77,11 @@ function scheduleCollect() {
   clearTimeout(collectTimer);
   collectTimer = setTimeout(() => {
     if (role !== 'yazar') return;
-    images.collect([storedHTML(), ...history.map((s) => s.html)]).then((n) => n && console.info(`Defter: kullanılmayan ${n} görsel silindi.`));
+    // Bütün belgelerin ve sürümlerinin anmadığı görseller silinir; açık belgenin bellekteki hali esas alınır.
+    library
+      .allHtml({ [docId]: [storedHTML(), ...history.map((s) => s.html)] })
+      .then((htmls) => images.collect(htmls))
+      .then((n) => n && console.info(`Defter: kullanılmayan ${n} görsel silindi.`));
   }, 5000);
 }
 
@@ -90,7 +105,7 @@ async function persistHistory() {
   if (role !== 'yazar') return 0;
   const before = history.length;
   for (;;) {
-    const res = await store.set(KEY_HIST, history);
+    const res = await library.saveHistory(docId, history);
     if (res.ok || res.reason !== 'quota' || history.length <= 1) break;
     history = history.slice(0, Math.ceil(history.length / 2));
   }
@@ -131,7 +146,9 @@ function saveNow(force = false) {
   const at = Date.now();
   const html = storedHTML();
   // Geri al ile dönen görsel toplanmış olabilir: bellekteki kopyası yeniden yazılır.
-  const pending = images.ensure(html).then(() => store.set(KEY_DOC, { title: titleInput.value, html, at }));
+  const title = titleInput.value;
+  const id = docId;
+  const pending = images.ensure(html).then(() => library.saveDoc(id, { title, html, at }));
   snapshot('', true); // geçmiş bellekte hemen güncellenir (geçmiş penceresi beklemeden görsün), ayrı yazılır
   return pending.then((res) => {
     if (!res.ok) {
@@ -764,7 +781,9 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 // ---------- Sekmeler arası ----------
 /** Belgeyi ve geçmişi depodan yeniden okur (izleyici sekmede ve yazarlık bu sekmeye geçince). */
 async function loadFromStore() {
-  const [saved, hist] = await Promise.all([store.get(KEY_DOC, null), store.get(KEY_HIST, [])]);
+  await library.refresh();
+  docId = library.active;
+  const { doc: saved, history: hist } = await library.load(docId);
   history = hist;
   const scroller = document.scrollingElement;
   const y = scroller.scrollTop;
@@ -848,7 +867,7 @@ await tabs.start();
 addEventListener('pagehide', () => tabs.close());
 
 // ---------- Başlangıç ----------
-const saved = await store.get(KEY_DOC, null);
+const { doc: saved } = await library.load(docId);
 if (saved?.html) {
   // Eski kayıtta gömülü (data:) görseller varsa depoya alınır; ilk kayıtta belge küçülür.
   if (await setEditor(saved.html)) changed();
@@ -859,6 +878,8 @@ if (saved?.html) {
   editor.innerHTML = WELCOME;
 }
 if (store.kind === 'memory') say('Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.');
+else if (library.store !== store) say('Belgeler açılamadı: yazdıkların bu sayfada kalır, kaydedilmez. İndir ile yedek al.');
+else if (libError) say('Belge dizini yazılamadı. İndir ile yedek al.');
 refreshCode(true);
 updateCount();
 
