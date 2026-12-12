@@ -12,6 +12,7 @@ import { openStore, createMemoryStore } from './storage.js';
 import { openLibrary } from './documents.js';
 import { coordinateTabs } from './tabs.js';
 import { createImageStore } from './images.js';
+import { createSidebar } from './sidebar.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -89,6 +90,10 @@ function scheduleCollect() {
 // Aynı belge birden çok sekmede açıksa yalnız biri yazar; ötekiler salt okunur izler (tabs.js).
 let role = 'yazar';
 let tabs = null;
+let sidebar = null;
+/** Son yazılan (ya da depodan okunan) hal; aynıysa kaydetme atlanır. */
+let lastSaved = { id: null, title: null, html: null };
+const markLoaded = () => (lastSaved = { id: docId, title: titleInput.value, html: storedHTML() });
 const READER_TEXT = 'Bu belge başka bir sekmede açık. Burada yalnız okuyabilirsin; orada yazılanlar buraya da gelir.';
 /** İzleyici sekmede düzenleme denemesini durdurur. */
 function readOnly() {
@@ -148,6 +153,11 @@ function saveNow(force = false) {
   // Geri al ile dönen görsel toplanmış olabilir: bellekteki kopyası yeniden yazılır.
   const title = titleInput.value;
   const id = docId;
+  // Değişmeyen belge yazılmaz: yalnız açıp geçmek listedeki "son değişiklik" sırasını bozmasın.
+  if (lastSaved.id === id && lastSaved.title === title && lastSaved.html === html) {
+    if (statusEl.textContent === 'Kaydediliyor…') say('Kaydedildi');
+    return Promise.resolve(true);
+  }
   const pending = images.ensure(html).then(() => library.saveDoc(id, { title, html, at }));
   snapshot('', true); // geçmiş bellekte hemen güncellenir (geçmiş penceresi beklemeden görsün), ayrı yazılır
   return pending.then((res) => {
@@ -157,7 +167,9 @@ function saveNow(force = false) {
         : 'Kaydedilemedi: tarayıcı deposuna yazılamadı. İndir ile yedek al.');
       return false;
     }
+    lastSaved = { id, title, html };
     tabs?.announceSave(at);
+    sidebar?.render();
     scheduleCollect();
     if (role === 'yazar') say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}`);
     return true;
@@ -698,12 +710,13 @@ async function openFile(file) {
       .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
       .join('');
   }
-  snapshot('dosya açmadan önce');
+  // Dosya yeni bir belge olarak açılır; açık belge olduğu gibi listede kalır.
+  if (!(await newDocument())) return;
   await setEditor(html || '<p><br></p>');
   titleInput.value = title;
   refreshCode(true);
   changed();
-  say(`${file.name} açıldı. Önceki belge geçmişte duruyor.`);
+  say(`${file.name} yeni belge olarak açıldı.`);
 }
 $('#belge-dosya').addEventListener('change', (e) => {
   if (e.target.files[0]) openFile(e.target.files[0]);
@@ -712,15 +725,14 @@ $('#belge-dosya').addEventListener('change', (e) => {
 
 // ---------- Komutlar ----------
 const actions = {
-  yeni() {
+  async yeni() {
     if (readOnly()) return;
-    if (!editor.textContent.trim() && !editor.querySelector('img')) return;
-    snapshot('yeni belgeden önce');
-    editor.innerHTML = '<p><br></p>';
-    titleInput.value = '';
-    changed();
-    editor.focus();
-    say('Yeni belge. Öncekini Geçmiş\'ten geri alabilirsin.');
+    // Açık belge zaten boşsa ikinci boş belge açılmaz.
+    if (!titleInput.value.trim() && !editor.textContent.trim() && !editor.querySelector('img')) {
+      editor.focus();
+      return;
+    }
+    if (await newDocument()) say('Yeni belge. Öncekiler Belgeler listesinde.');
   },
   ac: () => $('#belge-dosya').click(),
   sablon: () => openDialog('sablonlar'),
@@ -778,24 +790,65 @@ document.addEventListener('keydown', (e) => {
 addEventListener('beforeunload', () => saveNow());
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveNow());
 
-// ---------- Sekmeler arası ----------
-/** Belgeyi ve geçmişi depodan yeniden okur (izleyici sekmede ve yazarlık bu sekmeye geçince). */
-async function loadFromStore() {
-  await library.refresh();
+// ---------- Belgeler arası ----------
+/** Etkin belgeyi editöre yükler. `keepScroll`: aynı belge yeniden okunuyorsa kaydırma yerinde kalsın. */
+async function showActive(keepScroll) {
+  const changedDoc = docId !== library.active;
   docId = library.active;
   const { doc: saved, history: hist } = await library.load(docId);
   history = hist;
   const scroller = document.scrollingElement;
-  const y = scroller.scrollTop;
+  const y = keepScroll && !changedDoc ? scroller.scrollTop : 0;
   if (saved?.html != null) {
-    await setEditor(saved.html);
+    await setEditor(saved.html || '<p><br></p>');
     titleInput.value = saved.title || '';
     document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
   }
   refreshCode(true);
   updateCount();
+  markLoaded();
   scroller.scrollTop = y;
+  sidebar?.render();
   return saved;
+}
+
+/** Başka bir belgeye geçer: açık belge önce kaydedilir. */
+async function openDocument(id) {
+  if (readOnly() || id === docId || !library.has(id)) return false;
+  if (!(await saveNow())) return false;   // kaydedilemeyen belgeden çıkılmaz
+  if (!(await library.setActive(id))) {
+    say('Belge açılamadı: tarayıcı deposuna yazılamadı.');
+    return false;
+  }
+  await showActive(false);
+  tabs?.announceSave(Date.now());   // izleyici sekmeler de bu belgeye geçsin
+  const doc = library.docs.find((d) => d.id === id);
+  say(`${doc?.title || 'Adsız belge'} açıldı · son değişiklik ${formatTime(doc?.updated ?? Date.now())}`);
+  return true;
+}
+
+/** Boş bir belge oluşturup açar. */
+async function newDocument() {
+  if (!(await saveNow())) return false;
+  let id;
+  try {
+    id = await library.create({ title: '', html: '' });
+  } catch (e) {
+    say(e.reason === 'quota' ? 'Yeni belge açılamadı: tarayıcı deposu dolu.' : 'Yeni belge açılamadı: tarayıcı deposuna yazılamadı.');
+    return false;
+  }
+  await library.setActive(id);
+  await showActive(false);
+  tabs?.announceSave(Date.now());
+  titleInput.focus();
+  return true;
+}
+
+// ---------- Sekmeler arası ----------
+/** Belgeyi ve geçmişi depodan yeniden okur (izleyici sekmede ve yazarlık bu sekmeye geçince). */
+async function loadFromStore() {
+  await library.refresh();
+  return showActive(true);
 }
 
 const banner = $('#sekme-uyari');
@@ -810,7 +863,7 @@ function showBanner(kind) {
   $('#sekme-koru').hidden = kind !== 'cakisma';
 }
 
-const EDIT_CONTROLS = '.arac button, .arac select, .arac input, .gorsel-bar button, [data-action="yeni"], [data-action="ac"], [data-action="sablon"], [data-bul="degistir"], [data-bul="tumu"], #bul-yeni, #surum-yukle';
+const EDIT_CONTROLS = '.arac button, .arac select, .arac input, .gorsel-bar button, [data-action="yeni"], [data-action="ac"], [data-action="sablon"], [data-bul="degistir"], [data-bul="tumu"], #bul-yeni, #surum-yukle, #belge-yeni';
 async function applyRole(next, why) {
   role = next;
   const reader = role === 'izleyici';
@@ -867,15 +920,26 @@ await tabs.start();
 addEventListener('pagehide', () => tabs.close());
 
 // ---------- Başlangıç ----------
+sidebar = createSidebar({
+  root: $('#kenar'),
+  docs: () => library.docs,
+  active: () => docId,
+  onOpen: (id) => openDocument(id),
+  onCreate: () => actions.yeni(),
+});
 const { doc: saved } = await library.load(docId);
 if (saved?.html) {
   // Eski kayıtta gömülü (data:) görseller varsa depoya alınır; ilk kayıtta belge küçülür.
-  if (await setEditor(saved.html)) changed();
+  const adopted = await setEditor(saved.html);
   titleInput.value = saved.title || '';
+  refreshCode(true);
+  markLoaded();
+  if (adopted) changed();
   document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
   if (role === 'yazar') say(`Son kayıt · ${formatTime(saved.at || Date.now())}`);
 } else {
-  editor.innerHTML = WELCOME;
+  // Karşılama metni yalnız ilk açılışta; sonradan açılan boş belge boş başlar.
+  editor.innerHTML = libReport?.created ? WELCOME : '<p><br></p>';
 }
 if (store.kind === 'memory') say('Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.');
 else if (library.store !== store) say('Belgeler açılamadı: yazdıkların bu sayfada kalır, kaydedilmez. İndir ile yedek al.');

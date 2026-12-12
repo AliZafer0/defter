@@ -12,10 +12,11 @@
 </head>
 <body>
   <header class="ust">
+    <button type="button" id="kenar-dugme" class="kenar-dugme" aria-controls="kenar" aria-expanded="false" title="Belgeler (Ctrl+\)" aria-label="Belgeler"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <div class="marka" aria-hidden="true">DEFTER</div>
     <input id="baslik" class="baslik" type="text" placeholder="Adsız belge" maxlength="120" aria-label="Belge başlığı" autocomplete="off">
     <nav class="dosya" aria-label="Belge">
-      <button type="button" data-action="yeni" title="Yeni belge">Yeni</button>
+      <button type="button" data-action="yeni" title="Yeni belge (öncekiler Belgeler listesinde kalır)">Yeni</button>
       <button type="button" data-action="ac" title="HTML ya da metin dosyası aç">Aç</button>
       <button type="button" data-action="sablon" title="Şablon ekle">Şablonlar</button>
       <button type="button" data-action="gecmis" title="Sürüm geçmişi (Ctrl+S ile sürüm kaydet)">Geçmiş</button>
@@ -73,21 +74,33 @@
     <button type="button" id="sekme-koru" hidden>Benimkini koru</button>
   </div>
 
-  <main class="masa">
-    <div class="kagit" id="kagit">
-      <article id="sayfa" class="sayfa" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Belge"></article>
-      <div class="gorsel-bar" id="gorsel-bar" hidden role="toolbar" aria-label="Görsel">
-        <button type="button" data-img="left" title="Sola">⇤</button>
-        <button type="button" data-img="center" title="Ortaya">↔</button>
-        <button type="button" data-img="right" title="Sağa">⇥</button>
-        <button type="button" data-w="25%">¼</button>
-        <button type="button" data-w="50%">½</button>
-        <button type="button" data-w="75%">¾</button>
-        <button type="button" data-w="">1</button>
-        <button type="button" data-img="sil" title="Görseli sil" aria-label="Görseli sil">✕</button>
+  <div class="calisma">
+    <aside id="kenar" class="kenar" aria-label="Belgeler">
+      <div class="kenar-ust">
+        <h2>Belgeler <span id="belge-sayisi" class="sayi"></span></h2>
+        <button type="button" id="belge-yeni" class="kenar-yeni" title="Yeni belge">+ Yeni</button>
       </div>
-    </div>
-  </main>
+      <label class="kenar-ara"><span class="gizli">Belgelerde ara</span><input id="belge-ara" type="search" placeholder="Başlıkta ara" autocomplete="off"></label>
+      <ul id="belge-listesi" class="belge-listesi"></ul>
+      <p id="belge-yok" class="belge-yok" hidden></p>
+    </aside>
+    <div id="kenar-perde" class="kenar-perde" hidden></div>
+    <main class="masa">
+      <div class="kagit" id="kagit">
+        <article id="sayfa" class="sayfa" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Belge"></article>
+        <div class="gorsel-bar" id="gorsel-bar" hidden role="toolbar" aria-label="Görsel">
+          <button type="button" data-img="left" title="Sola">⇤</button>
+          <button type="button" data-img="center" title="Ortaya">↔</button>
+          <button type="button" data-img="right" title="Sağa">⇥</button>
+          <button type="button" data-w="25%">¼</button>
+          <button type="button" data-w="50%">½</button>
+          <button type="button" data-w="75%">¾</button>
+          <button type="button" data-w="">1</button>
+          <button type="button" data-img="sil" title="Görseli sil" aria-label="Görseli sil">✕</button>
+        </div>
+      </div>
+    </main>
+  </div>
 
   <footer class="alt">
     <span id="sayac">0 sözcük</span>
@@ -175,6 +188,7 @@
         <tbody>
           <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></td><td>Kalın, italik, altı çizili</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Bağlantı</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>\</kbd></td><td>Belgeler listesini aç, kapat</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Bul ve değiştir</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Sürüm kaydet</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Geri al, yinele</td></tr>

@@ -13,16 +13,20 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Çoklu belge veri modeli (`src/documents.js`). Her belge ve sürüm geçmişi kendi anahtarında, belge listesi ve açık belge bir dizinde. Tek belgeli eski düzen ilk açılışta doğrulanarak taşınır, eski anahtarlar yedek kalır; taşıma iki sekmede aynı anda başlasa da kilit altında bir kez yapılır. Bozuk ya da kayıp dizin belge anahtarlarından yeniden kurulur. Görsel toplama bütün belgeleri hesaba katar.
 - Görseller belgeden ayrı saklanır (`src/images.js`). Belge ve sürümler görseli `gorsel:<sha256>` ile anar; görselin kendisi IndexedDB'de Blob olarak bir kez durur. Aynı görsel kaç sürümde geçerse geçsin tekrar saklanmaz. Hiçbir belge ya da sürümde anılmayan görseller kayıttan birkaç saniye sonra silinir. HTML indirmede görseller dosyanın içine gömülür.
 - Eski kayıtlardaki gömülü (base64) görseller ilk açılışta depoya alınır; belge ve sürümler küçülür. Yapıştırılan ya da HTML dosyasından açılan gömülü görseller de aynı yolla saklanır.
+- Belge listesi kenar çubuğu (`src/sidebar.js`): belgeler en son değişen üstte, başlıkta Türkçe harf farkı gözetmeyen arama, ok tuşlarıyla gezinme, `Ctrl+\` ile aç/kapat (tercih hatırlanır), telefonda soldan çekmece. Belgeler arası geçişte açık belge önce kaydedilir; izleyici sekmeler yazarın açtığı belgeye geçer.
 - Depo sözleşme testleri (`test/storage-contract.js`): Node'da bellek ve `localStorage` için, tarayıcıda IndexedDB için (`test/tarayici/depo.html`) aynı denetimler çalışır.
 
 ### Düzeltildi
 
 - İki sekme birbirinin yazdıklarını eziyordu (sorun listesindeki yüksek önemli madde).
+- Değişmeyen belge yine de yazılıyor ve "son değişiklik" saati ilerliyordu; artık içerik ve başlık aynıysa kayıt atlanır.
 - Görsel araç çubuğu, görsel seçili değilken de sayfanın altında görünüyordu.
 - Görseller her sürümde base64 olarak yeniden saklanıyor, depo birkaç görselle doluyordu.
 
 ### Değişti
 
+- **Yeni** ve dosyadan **Aç** artık açık belgenin yerine yazmaz, yeni bir belge açar; açık belge zaten boşsa ikinci boş belge açılmaz.
+- Karşılama metni yalnız ilk açılışta gösterilir.
 - Depo dolunca atılan sürümlerin sayısı artık durum satırında bildiriliyor. Kota dışındaki yazma hatalarında sürüm atılmıyor.
 - Hiçbir depo kullanılamıyorsa (bellek) kullanıcı, yazdıklarının saklanmayacağı konusunda uyarılıyor.
 
