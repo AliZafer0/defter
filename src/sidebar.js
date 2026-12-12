@@ -51,9 +51,13 @@ export function shortTime(at, now = Date.now()) {
  * @param {() => string} o.active       açık belgenin kimliği
  * @param {(id: string) => void} o.onOpen
  * @param {() => void} o.onCreate
+ * @param {(id: string, title: string) => void} [o.onRename]
+ * @param {(id: string) => void} [o.onDuplicate]
+ * @param {(id: string) => void} [o.onDelete]
+ * @param {() => boolean} [o.readOnly]  salt okunur sekmede belge işlemleri kapalı
  * @param {Storage|null} [o.prefs]      açık/kapalı tercihi (localStorage)
  */
-export function createSidebar({ root, docs, active, onOpen, onCreate, prefs = globalThis.localStorage ?? null }) {
+export function createSidebar({ root, docs, active, onOpen, onCreate, onRename, onDuplicate, onDelete, readOnly = () => false, prefs = globalThis.localStorage ?? null }) {
   const list = root.querySelector('#belge-listesi');
   const search = root.querySelector('#belge-ara');
   const count = root.querySelector('#belge-sayisi');
@@ -82,12 +86,139 @@ export function createSidebar({ root, docs, active, onOpen, onCreate, prefs = gl
       time.dateTime = new Date(d.updated).toISOString();
       time.textContent = shortTime(d.updated);
       b.append(t, time);
-      li.append(b);
+      const m = document.createElement('button');
+      m.type = 'button';
+      m.className = 'belge-menu';
+      m.dataset.id = d.id;
+      m.textContent = '⋯';
+      m.title = 'Belge işlemleri';
+      m.setAttribute('aria-label', `${d.title || UNTITLED}: işlemler`);
+      m.setAttribute('aria-haspopup', 'menu');
+      m.setAttribute('aria-expanded', 'false');
+      m.disabled = readOnly();
+      li.append(b, m);
       return li;
     });
+    closeMenu(false);
     list.replaceChildren(...items);
     empty.hidden = shown.length > 0;
     empty.textContent = search.value.trim() ? `“${search.value.trim()}” başlıklı belge yok.` : '';
+  }
+
+  // ---------- Belge işlemleri menüsü ----------
+  const menu = document.createElement('div');
+  menu.className = 'belge-islem';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  for (const [act, label, key] of [['adlandir', 'Yeniden adlandır', 'F2'], ['cogalt', 'Çoğalt', ''], ['sil', 'Sil…', 'Del']]) {
+    const it = document.createElement('button');
+    it.type = 'button';
+    it.setAttribute('role', 'menuitem');
+    it.dataset.islem = act;
+    it.tabIndex = -1;
+    it.textContent = label;
+    if (key) {
+      const k = document.createElement('kbd');
+      k.textContent = key;
+      it.append(k);
+    }
+    if (act === 'sil') it.classList.add('tehlike');
+    menu.append(it);
+  }
+  root.append(menu);
+  let menuFor = null;
+
+  function openMenu(button) {
+    closeMenu(false);
+    menuFor = button.dataset.id;
+    button.setAttribute('aria-expanded', 'true');
+    const r = button.getBoundingClientRect();
+    const box = root.getBoundingClientRect();
+    menu.hidden = false;
+    menu.style.top = `${r.bottom - box.top + root.scrollTop + 2}px`;
+    menu.style.right = `${box.right - r.right}px`;
+    menu.querySelector('[role="menuitem"]').focus();
+  }
+  function closeMenu(focusBack = true) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    const b = list.querySelector(`.belge-menu[data-id="${menuFor}"]`);
+    b?.setAttribute('aria-expanded', 'false');
+    if (focusBack) b?.focus();
+    menuFor = null;
+  }
+  function act(what, id) {
+    if (readOnly()) return;
+    if (what === 'adlandir') startRename(id);
+    else if (what === 'cogalt') onDuplicate?.(id);
+    else if (what === 'sil') onDelete?.(id);
+  }
+  menu.addEventListener('click', (e) => {
+    const it = e.target.closest('[data-islem]');
+    if (!it) return;
+    const id = menuFor;
+    closeMenu(it.dataset.islem !== 'adlandir');
+    act(it.dataset.islem, id);
+  });
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll('[role="menuitem"]')];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      items[e.key === 'Home' ? 0 : items.length - 1].focus();
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      closeMenu(e.key === 'Escape');
+    }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!menu.hidden && !menu.contains(e.target) && !e.target.closest('.belge-menu')) closeMenu(false);
+  });
+
+  /** Satırda başlık kutusu: Enter ya da odak çıkınca kaydeder, Escape vazgeçer. */
+  function startRename(id) {
+    const b = list.querySelector(`.belge[data-id="${id}"]`);
+    const d = docs().find((x) => x.id === id);
+    if (!b || !d) return;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'belge-adlandir';
+    input.value = d.title;
+    input.maxLength = 200;
+    input.placeholder = UNTITLED;
+    input.setAttribute('aria-label', 'Belgenin yeni adı');
+    b.hidden = true;
+    b.after(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const title = input.value;
+      input.remove();
+      b.hidden = false;
+      if (save && title.trim() !== d.title.trim()) onRename?.(id, title);
+      else render();
+      list.querySelector(`.belge[data-id="${id}"]`)?.focus();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(false);
+      }
+    });
+    input.addEventListener('blur', () => finish(true));
   }
 
   function setOpen(open, remember = true) {
@@ -99,6 +230,12 @@ export function createSidebar({ root, docs, active, onOpen, onCreate, prefs = gl
   const isOpen = () => document.body.classList.contains('kenar-acik');
 
   list.addEventListener('click', (e) => {
+    const m = e.target.closest('.belge-menu');
+    if (m) {
+      if (m.getAttribute('aria-expanded') === 'true') closeMenu();
+      else openMenu(m);
+      return;
+    }
     const b = e.target.closest('.belge');
     if (!b || b.disabled) return;
     if (b.dataset.id !== active()) onOpen(b.dataset.id);
@@ -106,6 +243,12 @@ export function createSidebar({ root, docs, active, onOpen, onCreate, prefs = gl
   });
   // Ok tuşlarıyla listede gezinme
   list.addEventListener('keydown', (e) => {
+    const cur = e.target.closest('.belge');
+    if (cur && (e.key === 'F2' || e.key === 'Delete')) {
+      e.preventDefault();
+      act(e.key === 'F2' ? 'adlandir' : 'sil', cur.dataset.id);
+      return;
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const buttons = [...list.querySelectorAll('.belge')];
     const i = buttons.indexOf(document.activeElement);
@@ -147,5 +290,5 @@ export function createSidebar({ root, docs, active, onOpen, onCreate, prefs = gl
 
   setOpen(!narrow.matches && prefs?.getItem(PREF) !== '0', false);
   render();
-  return { render, setOpen };
+  return { render, setOpen, startRename };
 }

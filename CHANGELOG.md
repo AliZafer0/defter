@@ -6,6 +6,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ### Eklendi
 
+- Belge işlemleri: kenar çubuğunda her belgenin `⋯` menüsü (klavyeyle oklar, `Esc`). **Yeniden adlandır** satırın içinde (`F2`; `Enter` kaydeder, `Esc` vazgeçer); açık belgede başlık kutusu da değişir. **Çoğalt** içeriği kopyalayıp "(kopya)", "(kopya 2)"… adlı yeni belgeyi açar; sürüm geçmişi kopyalanmaz, görseller paylaşılır. **Sil** (`Del`) belgenin adını ve sürüm sayısını gösteren bir onay ister; açık belge silinirse en son değişen öteki açılır, yalnız o belgede kullanılan görseller toplanır. Salt okunur sekmede menü kapalıdır. Başlıklar tek satıra indirilir ve 200 karakterle sınırlanır (`cleanTitle`).
 - Depo katmanı `src/storage.js`. IndexedDB, `localStorage` ve bellek sürücüleri aynı sözleşmeyi uygular. Sırayla en iyisi seçilir; IndexedDB'de değerler JSON'a çevrilmeden (yapısal kopya) saklanır.
 - Önceki sürümün `localStorage` verisi ilk açılışta IndexedDB'ye taşınır. Her değer yazıldıktan sonra geri okunup karşılaştırılır. Hedefte değeri olan anahtar ezilmez, eski kopya yedek olarak kalır, göç bir kez yapılır.
 - Kalıcı depo izni isteği (`navigator.storage.persist`).

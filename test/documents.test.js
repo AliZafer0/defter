@@ -127,3 +127,43 @@ test('kimlikler biçime uyar ve çakışmaz', () => {
   assert.equal(ids.size, 500);
   for (const id of ids) assert.match(id, /^[a-z0-9]{6,32}$/);
 });
+
+test('yeniden adlandırma belgeyi ve dizini günceller, başlığı temizler', async () => {
+  const store = createMemoryStore();
+  const { library } = await openLibrary(store, opts());
+  const id = await library.create({ title: 'Eski', html: '<p>metin</p>' });
+  const before = library.docs.find((d) => d.id === id).updated;
+  assert.ok((await library.rename(id, '  Yeni\nad\t ')).ok);
+  const { doc } = await library.load(id);
+  assert.equal(doc.title, 'Yeni ad');
+  assert.equal(doc.html, '<p>metin</p>', 'içerik değişmez');
+  assert.equal(library.docs.find((d) => d.id === id).title, 'Yeni ad');
+  assert.ok(library.docs.find((d) => d.id === id).updated > before);
+  assert.equal((await library.rename('yokboyle', 'x')).ok, false);
+});
+
+test('çoğaltma içeriği kopyalar, geçmişi kopyalamaz, başlığa (kopya) ekler', async () => {
+  const store = createMemoryStore();
+  const { library } = await openLibrary(store, opts());
+  const a = await library.create({ title: 'Mektup', html: '<p>Merhaba</p>' });
+  await library.saveHistory(a, [{ id: 's', html: '<p>eski</p>' }]);
+  const b = await library.duplicate(a);
+  const c = await library.duplicate(a);
+  const d = await library.duplicate(b);
+  assert.deepEqual(
+    [b, c, d].map((id) => library.docs.find((x) => x.id === id).title),
+    ['Mektup (kopya)', 'Mektup (kopya 2)', 'Mektup (kopya 3)'],
+  );
+  assert.equal((await library.load(b)).doc.html, '<p>Merhaba</p>');
+  assert.deepEqual((await library.load(b)).history, []);
+  assert.notEqual(library.active, b, 'kopya kendiliğinden açılmaz');
+  assert.equal(await library.duplicate('yokboyle'), null);
+});
+
+test('copyTitle ve cleanTitle', async () => {
+  const { copyTitle, cleanTitle } = await import('../src/documents.js');
+  assert.equal(copyTitle(''), 'Adsız (kopya)');
+  assert.equal(copyTitle('Rapor (kopya 4)', ['Rapor (kopya)']), 'Rapor (kopya 2)');
+  assert.equal(copyTitle('x'.repeat(300)).length, 200);
+  assert.equal(cleanTitle('a b\u0000c'), 'a b c');
+});

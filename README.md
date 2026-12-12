@@ -23,7 +23,7 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 ## Sahne
 
 - **Biçimlendirme:** başlıklar, alıntı, kalın/italik/altı ve üstü çizili, yazı boyutu, yazı ve vurgu rengi, listeler, hizalama, yatay çizgi. Geri al ve yinele bütün işlemlerde çalışır.
-- **Belgeler:** soldaki listede bütün belgeler, en son değişen üstte. Başlıkta ara (Türkçe harf farkı gözetmez), tıklayıp geç; açık belge geçmeden önce kaydedilir. **Yeni** ve dosyadan **Aç** yeni bir belge açar, öncekiler listede kalır. Liste `Ctrl+\` ile açılıp kapanır, telefonda soldan çekmece olarak açılır.
+- **Belgeler:** soldaki listede bütün belgeler, en son değişen üstte. Başlıkta ara (Türkçe harf farkı gözetmez), tıklayıp geç; açık belge geçmeden önce kaydedilir. **Yeni** ve dosyadan **Aç** yeni bir belge açar, öncekiler listede kalır. Liste `Ctrl+\` ile açılıp kapanır, telefonda soldan çekmece olarak açılır. Her satırın `⋯` menüsünde **Yeniden adlandır** (`F2`), **Çoğalt** ve **Sil** (`Del`) var. Ad satırın içinde değişir: `Enter` kaydeder, `Esc` vazgeçer. Kopya aynı içerikle, "(kopya)" ekli adla açılır; sürüm geçmişi kopyalanmaz. Silmeden önce belgenin adı ve kaç sürümü olduğu sorulur.
 - **Şablonlar:** mektup, toplantı notu, günlük, makale, teknik not, yapılacaklar.
 - **Kod vurgulama:** yorum, metin, sayı ve anahtar sözcükler renklenir (JS, PHP, Python, SQL, C ailesi). Blokta `Tab` iki boşluk, `Ctrl+Enter` bloktan çıkış.
 - **Bul ve değiştir:** büyük/küçük harf, Türkçe harflerle tam sözcük, düzenli ifade; eşleşmeler sayfada boyanır.
@@ -61,7 +61,7 @@ defter/
 │  ├─ find.js          arama kalıbı ve metin düğümleri
 │  ├─ history.js       sürüm geçmişi (saf işlevler)
 │  ├─ documents.js     çoklu belge: dizin, belge ve sürüm anahtarları, eski tek belgeden taşıma
-│  ├─ sidebar.js       belge listesi kenar çubuğu: Türkçe arama, sıralama, çekmece
+│  ├─ sidebar.js       belge listesi kenar çubuğu: Türkçe arama, sıralama, çekmece, adlandır/çoğalt/sil menüsü
 │  ├─ images.js        görsel deposu: içerik özetiyle saklama, blob:/gorsel:/data: çevirisi, toplama
 │  ├─ storage.js       depo katmanı: IndexedDB, localStorage, bellek; eski veriyi taşıma
 │  ├─ tabs.js          sekmeler arası tek yazar: Web Locks kilidi, BroadcastChannel haberleri, devralma

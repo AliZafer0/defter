@@ -103,6 +103,24 @@ export async function openLibrary(store, opts = {}) {
   return { library: lib, report, error: saved.ok ? null : new Error('belge dizini yazılamadı') };
 }
 
+/** Başlık: tek satır, baştaki/sondaki boşluksuz, en çok 200 karakter. */
+export function cleanTitle(title) {
+  return String(title ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/**
+ * Kopyanın başlığı: "Mektup" → "Mektup (kopya)"; o da varsa "Mektup (kopya 2)", … Kopyanın kopyası yeni bir
+ * "(kopya)" eklemez, numarayı artırır. Adsız belgenin kopyası "Adsız (kopya)" olur.
+ */
+export function copyTitle(title, existing = []) {
+  const base = cleanTitle(title).replace(/\s*\(kopya(?: \d+)?\)$/u, '') || 'Adsız';
+  const taken = new Set(existing.map((t) => cleanTitle(t)));
+  let n = 1;
+  let name = `${base} (kopya)`;
+  while (taken.has(name)) name = `${base} (kopya ${++n})`;
+  return name.slice(0, 200);
+}
+
 async function writeChecked(store, key, value) {
   const res = await store.set(key, value);
   return res.ok && same(await store.get(key, undefined), value);
@@ -181,6 +199,24 @@ class Library {
     if (!this.has(id)) return false;
     this.index.etkin = id;
     return (await this.saveIndex()).ok;
+  }
+
+  /** Başlığı değiştirir (belge ve dizin); değişiklik tarihi de güncellenir. */
+  async rename(id, title, at = this.now()) {
+    const { doc } = await this.load(id);
+    if (!doc || !this.has(id)) return { ok: false, reason: 'missing' };
+    return this.saveDoc(id, { title: cleanTitle(title), html: doc.html ?? '', at });
+  }
+
+  /**
+   * Belgenin kopyası: aynı içerik, "(kopya)" ekli başlık; sürüm geçmişi kopyalanmaz. Etkin yapılmaz.
+   * Görseller kimlikle bağlıdır, kopya aynı görselleri paylaşır (ayrıca saklanmaz).
+   */
+  async duplicate(id) {
+    const { doc } = await this.load(id);
+    if (!doc || !this.has(id)) return null;
+    const title = copyTitle(doc.title ?? '', this.index.belgeler.map((d) => d.title));
+    return this.create({ title, html: doc.html ?? '' });
   }
 
   /** Belgeyi ve sürümlerini siler. Etkin belge silinirse en son değişen öteki belge etkin olur (yoksa yenisi açılır). */

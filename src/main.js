@@ -9,7 +9,7 @@ import { buildPattern, matchesIn, textNodes } from './find.js';
 import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
 import { openStore, createMemoryStore } from './storage.js';
-import { openLibrary } from './documents.js';
+import { openLibrary, cleanTitle } from './documents.js';
 import { coordinateTabs } from './tabs.js';
 import { createImageStore } from './images.js';
 import { createSidebar } from './sidebar.js';
@@ -844,6 +844,72 @@ async function newDocument() {
   return true;
 }
 
+/** Belgenin adını değiştirir. Açık belgeyse başlık kutusu da değişir ve normal kayıt yolundan yazılır. */
+async function renameDocument(id, title) {
+  if (readOnly() || !library.has(id)) return false;
+  const clean = cleanTitle(title);
+  if (id === docId) {
+    titleInput.value = clean;
+    document.title = clean ? `${clean} · Defter` : 'Defter';
+    const ok = await saveNow();
+    sidebar?.render();
+    if (ok) say(`Adı değişti: ${clean || 'Adsız belge'}`);
+    return ok;
+  }
+  const res = await library.rename(id, clean);
+  sidebar?.render();
+  if (!res.ok) return say('Ad değiştirilemedi: tarayıcı deposuna yazılamadı.'), false;
+  tabs?.announceSave(Date.now());
+  say(`Adı değişti: ${clean || 'Adsız belge'}`);
+  return true;
+}
+
+/** Belgenin kopyasını oluşturup açar (açık belgeyse önce kaydedilir: kopya son hali alsın). */
+async function duplicateDocument(id) {
+  if (readOnly() || !library.has(id)) return false;
+  if (!(await saveNow())) return false;
+  let copy;
+  try {
+    copy = await library.duplicate(id);
+  } catch (e) {
+    say(e.reason === 'quota' ? 'Kopyalanamadı: tarayıcı deposu dolu.' : 'Kopyalanamadı: tarayıcı deposuna yazılamadı.');
+    return false;
+  }
+  if (!copy) return false;
+  await library.setActive(copy);
+  await showActive(false);
+  tabs?.announceSave(Date.now());
+  say(`Kopya açıldı: ${library.docs.find((d) => d.id === copy)?.title}`);
+  return true;
+}
+
+/** Onay sorup belgeyi ve sürüm geçmişini siler. Açık belge silinirse en son değişen öteki açılır. */
+async function deleteDocument(id) {
+  if (readOnly() || !library.has(id)) return false;
+  const meta = library.docs.find((d) => d.id === id);
+  const name = meta.title || 'Adsız belge';
+  const { history: hist } = id === docId ? { history } : await library.load(id);
+  const dialog = $('#belge-sil');
+  $('#belge-sil-metin').textContent = `“${name}” ve ${hist.length ? `${hist.length} sürümlük geçmişi` : 'geçmişi'} bu tarayıcıdan silinir. Bu geri alınamaz; gerekirse önce İndir ile yedek al.`;
+  dialog.returnValue = '';
+  dialog.showModal();
+  const answer = await new Promise((r) => dialog.addEventListener('close', () => r(dialog.returnValue), { once: true }));
+  if (answer !== 'sil') return false;
+  const wasActive = id === docId;
+  if (!wasActive && !(await saveNow())) return false;
+  clearTimeout(saveTimer);
+  await library.remove(id);
+  if (wasActive) {
+    lastSaved = { id: null, title: null, html: null };
+    await showActive(false);
+  }
+  sidebar?.render();
+  tabs?.announceSave(Date.now());
+  scheduleCollect();   // yalnız o belgede kullanılan görseller artık toplanabilir
+  say(`“${name}” silindi.`);
+  return true;
+}
+
 // ---------- Sekmeler arası ----------
 /** Belgeyi ve geçmişi depodan yeniden okur (izleyici sekmede ve yazarlık bu sekmeye geçince). */
 async function loadFromStore() {
@@ -872,6 +938,7 @@ async function applyRole(next, why) {
   editor.setAttribute('aria-readonly', String(reader));
   titleInput.readOnly = reader;
   for (const el of document.querySelectorAll(EDIT_CONTROLS)) el.disabled = reader;
+  sidebar?.render();   // belge işlemleri menüsü de salt okunurda kapalı
   showBanner(reader ? 'izleyici' : null);
   if (reader) {
     clearTimeout(saveTimer);
@@ -926,6 +993,10 @@ sidebar = createSidebar({
   active: () => docId,
   onOpen: (id) => openDocument(id),
   onCreate: () => actions.yeni(),
+  onRename: (id, title) => renameDocument(id, title),
+  onDuplicate: (id) => duplicateDocument(id),
+  onDelete: (id) => deleteDocument(id),
+  readOnly: () => readOnly(),
 });
 const { doc: saved } = await library.load(docId);
 if (saved?.html) {
