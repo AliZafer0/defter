@@ -106,7 +106,7 @@ test('GFM tablosu: hizalama, kaçırılmış dikey çizgi, eksik hücre, satır 
 
 test('HTML blokları ve satır içi HTML geçer (temizlik editörde)', () => {
   assert.equal(h('<table><tr><td colspan="2">x</td></tr></table>\n\n<u>altı</u> <mark>m</mark> <kbd>Ctrl</kbd>'), '<table><tr><td colspan="2">x</td></tr></table><p><u>altı</u> <mark>m</mark> <kbd>Ctrl</kbd></p>');
-  assert.equal(h('- a\n\n<!-- -->\n\n- b'), '<ul><li>a</li></ul><!-- --><ul><li>b</li></ul>');
+  assert.equal(h('- a\n\n<!-- -->\n\n- b'), '<ul><li>a</li></ul><ul><li>b</li></ul>', 'yalnız yorumdan oluşan blok atılır');
 });
 
 test('satır sonları, BOM ve boş girdi', () => {

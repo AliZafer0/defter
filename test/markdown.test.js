@@ -89,10 +89,19 @@ test('karşılığı olmayan biçimler atılır ve sayılır', () => {
 
 test('başlık en üste yazılır; belge zaten 1. düzey başlıkla başlıyorsa yazılmaz', () => {
   assert.equal(md('<p>metin</p>', { title: 'Not #1' }), '# Not #1\n\nmetin\n');
-  assert.equal(md('<h1>Var</h1>', { title: 'Başka' }), '# Var\n');
+  assert.equal(md('<h1>Var</h1>', { title: 'Başka "ad"' }), '---\ntitle: "Başka \\"ad\\""\n---\n\n# Var\n', 'belge 1. düzey başlıkla başlıyorsa ad ön bilgiye');
   assert.equal(md('<p><br></p>'), '');
 });
 
 test('ayraç ve boş bloklar', () => {
   assert.equal(md('<p>a</p><hr><p></p><h2></h2><p>b</p>'), 'a\n\n---\n\nb\n');
+});
+
+test('iç içe aynı biçim tek sarmalayıcıya iner, başlık sonundaki # kaçırılır', () => {
+  assert.equal(md('<p>a <s>b <s>c</s></s> d</p>'), 'a ~~b c~~ d\n');
+  assert.equal(md('<h4>a #</h4>'), '#### a \\#\n');
+});
+
+test('boş ilk maddeli liste de sonraki listeyle birleşmez', () => {
+  assert.equal(md('<ul><li></li></ul><ul><li>b</li></ul>'), '-\n\n<!-- -->\n\n- b\n');
 });

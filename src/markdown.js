@@ -25,7 +25,8 @@ export function escapeText(s) {
 function escapeLineStart(line) {
   return line
     .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2')
-    .replace(/^([#>+-])(?=\s|$)/, '\\$1')
+    .replace(/^>/, '\\>') // alıntı işaretinden sonra boşluk gerekmez: ">metin" de alıntıdır
+    .replace(/^([#+-])(?=\s|$)/, '\\$1')
     .replace(/^#{1,6}(?=\s|$)/, (m) => `\\${m}`)
     .replace(/^(=+|-+)\s*$/, '\\$1');
 }
@@ -47,10 +48,12 @@ const longestRun = (s, ch) => Math.max(0, ...(s.match(new RegExp(`\\${ch}+`, 'g'
 
 /** Sarmalayıcıyı içerikteki baş ve son boşlukların içine koyar: "** a **" geçersizdir, " **a** " doğrudur. */
 function wrap(content, d) {
-  if (!content.trim()) return content;
-  const lead = content.match(/^\s*/)[0];
-  const trail = content.match(/\s*$/)[0];
-  return `${lead}${d}${content.trim()}${d}${trail}`;
+  // satır kırılması ("\\\n") da boşluk gibi dışarıda kalır; içeride kalsa ters bölü kapanış işaretini kaçırırdı
+  const lead = content.match(/^(?:\\\n|\s)*/)[0];
+  const trail = content.slice(lead.length).match(/(?:\\\n|\s)*$/)[0];
+  const inner = content.slice(lead.length, content.length - trail.length);
+  if (!inner) return content;
+  return `${lead}${d}${inner}${d}${trail}`;
 }
 
 function codeSpan(text) {
@@ -96,7 +99,7 @@ function inline(n, ctx) {
     case 'CODE':
       return codeSpan(n.textContent);
     case 'KBD':
-      return `<kbd>${htmlEsc(n.textContent)}</kbd>`;
+      return `<kbd>${escapeText(n.textContent.replace(/\s+/g, ' ')).replace(/>/g, '&gt;')}</kbd>`; // satır içi HTML'in içi yine Markdown'dır
     case 'A': {
       const href = attr(n, 'href');
       const text = kids();
@@ -115,10 +118,15 @@ function inline(n, ctx) {
       const st = styles(n);
       if (st.color) ctx.lose('renk');
       if (st.size) ctx.lose('yazı boyutu');
-      let out = kids();
-      if (t === 'S' || t === 'STRIKE' || t === 'DEL' || st.strike) out = wrap(out, '~~');
-      if (t === 'EM' || t === 'I' || st.italic) out = wrap(out, '*');
-      if (t === 'STRONG' || t === 'B' || st.bold) out = wrap(out, '**');
+      // iç içe aynı biçim (<s>a <s>b</s></s>) tek sarmalayıcıya iner; yoksa ~~a ~~b~~~~ yanlış okunur
+      const strike = (t === 'S' || t === 'STRIKE' || t === 'DEL' || st.strike) && !ctx.strike;
+      const italic = (t === 'EM' || t === 'I' || st.italic) && !ctx.italic;
+      const bold = (t === 'STRONG' || t === 'B' || st.bold) && !ctx.bold;
+      const sub = strike || italic || bold ? { ...ctx, strike: ctx.strike || strike, italic: ctx.italic || italic, bold: ctx.bold || bold } : ctx;
+      let out = [...n.childNodes].map((c) => inline(c, sub)).join('');
+      if (strike) out = wrap(out, '~~');
+      if (italic) out = wrap(out, '*');
+      if (bold) out = wrap(out, '**');
       if (st.underline && t !== 'U') out = `<u>${out}</u>`;
       return out;
     }
@@ -132,7 +140,8 @@ function paragraph(s) {
     .split('\n')
     .map((l) => l.trim());
   while (lines.length && (lines.at(-1) === '' || lines.at(-1) === '\\')) lines.pop();
-  if (lines.length) lines[lines.length - 1] = lines.at(-1).replace(/\\$/, '');
+  // sondaki ters bölü satır kırılmasıysa atılır; çift sayıdaysa kaçırılmış ters bölüdür ("\\\\"), kalır
+  if (lines.length && (lines.at(-1).match(/\\+$/)?.[0].length ?? 0) % 2 === 1) lines[lines.length - 1] = lines.at(-1).slice(0, -1);
   return lines.map(escapeLineStart).join('\n').trim();
 }
 
@@ -154,7 +163,7 @@ function blocks(parent, ctx) {
   return out;
 }
 
-const isList = (b) => /^(?:[-*+]|\d{1,9}[.)]) /.test(b);
+const isList = (b) => /^(?:[-*+]|\d{1,9}[.)])(?: |\n|$)/.test(b); // boş ilk madde "-" de liste
 const indent = (s, n) => s.split('\n').map((l, i) => (i && l ? ' '.repeat(n) + l : l)).join('\n');
 
 function list(el, ctx) {
@@ -223,11 +232,12 @@ function block(el, ctx) {
   if (al && t !== 'TD' && t !== 'TH') ctx.lose('hizalama');
   if (/^H[1-6]$/.test(t)) {
     const text = paragraph([...el.childNodes].map((c) => inline(c, ctx)).join('')).replace(/\\?\n/g, ' ');
-    return text ? [`${'#'.repeat(Number(t[1]))} ${text}`] : [];
+    // sondaki " #" kapanış işareti sanılmasın
+    return text ? [`${'#'.repeat(Number(t[1]))} ${text.replace(/(^|\s)(#+)$/, '$1\\$2')}`] : [];
   }
   switch (t) {
     case 'HR':
-      return ['---'];
+      return ['---']; // belge başındaysa toMarkdown "***" yazar (ön bilgiyle karışmasın)
     case 'UL':
     case 'OL':
       return list(el, ctx);
@@ -252,14 +262,20 @@ function block(el, ctx) {
 /**
  * Kök düğümün içeriğini Markdown'a çevirir.
  * @param {{childNodes: ArrayLike<any>}} root  belge gövdesi (temizlenmiş HTML)
- * @param {{title?: string}} [o]  verilirse ve belge bir 1. düzey başlıkla başlamıyorsa en üste yazılır
+ * @param {{title?: string}} [o]  belge adı: en üste 1. düzey başlık olarak, belge zaten öyle başlıyorsa ön bilgiye yazılır
  * @returns {{text: string, lost: Map<string, number>}}
  */
 export function toMarkdown(root, { title = '' } = {}) {
   const lost = new Map();
   const ctx = { cell: false, lose: (k) => lost.set(k, (lost.get(k) || 0) + 1) };
   const out = blocks(root, ctx);
-  if (title.trim() && !/^# /.test(out[0] || '')) out.unshift(`# ${escapeText(title.trim().replace(/\s+/g, ' '))}`);
+  // Belge adı baştaki 1. düzey başlık olarak yazılır. Belge zaten 1. düzey başlıkla başlıyorsa, geri okununca
+  // o başlık ad sanılmasın diye ad YAML ön bilgisine gider (JSON dizgisi geçerli bir YAML dizgisidir).
+  if (out[0] === '---') out[0] = '***';
+  const name = title.trim().replace(/\s+/g, ' ');
+  let front = '';
+  if (name && /^# /.test(out[0] || '')) front = `---\ntitle: ${JSON.stringify(name)}\n---\n\n`;
+  else if (name) out.unshift(`# ${escapeText(name)}`);
   // Art arda iki aynı türden liste Markdown'da birleşir; araya boş bir HTML yorumu girer.
   const joined = [];
   for (const b of out) {
@@ -267,5 +283,5 @@ export function toMarkdown(root, { title = '' } = {}) {
     if (prev && isList(prev) && isList(b) && /^\d/.test(prev) === /^\d/.test(b)) joined.push('<!-- -->');
     joined.push(b);
   }
-  return { text: joined.length ? `${joined.join('\n\n')}\n` : '', lost };
+  return { text: joined.length ? `${front}${joined.join('\n\n')}\n` : front, lost };
 }

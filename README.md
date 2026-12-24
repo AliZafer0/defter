@@ -72,6 +72,7 @@ defter/
 │  └─ templates.js     şablonlar
 ├─ docs/sorunlar.md    bilinen sorunlar ve test eksikleri
 ├─ test/               node:test birim testleri; tarayici/ gerçek tarayıcıda IndexedDB testleri
+│  └─ gidis-donus.test.js  Markdown gidiş-dönüş: örnek derlem, 400 rastgele belgede sabit nokta, 500 kaçırma denemesi
 └─ CHANGELOG.md        sürüm geçmişi
 ```
 
@@ -82,6 +83,7 @@ git clone https://github.com/AliZafer0/defter.git
 cd defter
 npm start          # python3 -m http.server 8080 → http://localhost:8080
 npm test           # node --test (Node 20+)
+GD_AYRINTI=hata.jsonl npm test  # gidiş-dönüş hatalarının ayrıntısı dosyaya
 # IndexedDB testleri tarayıcıda: http://localhost:8080/test/tarayici/depo.html
 ```
 

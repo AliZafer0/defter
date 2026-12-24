@@ -5,7 +5,8 @@
 // İki geçiş: önce bloklar ayrılır ve bağlantı tanımları ([ad]: adres) toplanır, sonra satır içi öğeler
 // tanımların tamamı bilinerek çözülür (tanım kullanımdan sonra da gelebilir).
 
-const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const escText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s) => escText(s).replace(/"/g, '&quot;'); // öznitelik değeri için
 const PUNCT = /[!-/:-@[-`{-~\p{P}\p{S}]/u;
 const ESCAPABLE = /[!-/:-@[-`{-~]/;
 
@@ -198,7 +199,9 @@ function parseBlocks(lines, ctx) {
       } else {
         while (i < lines.length && !blank(lines[i])) raw.push(lines[i++]);
       }
-      out.push({ t: 'html', html: raw.join('\n') });
+      const html = raw.join('\n');
+      // yalnız yorumdan oluşan blok içerik değildir (Defter art arda listeleri <!-- --> ile ayırır)
+      if (!/^\s*(?:<!--[\s\S]*?-->\s*)+$/.test(html)) out.push({ t: 'html', html });
       continue;
     }
 
@@ -214,7 +217,8 @@ function parseBlocks(lines, ctx) {
           const cells = splitRow(lines[i++]);
           rows.push(head.map((_, k) => cells[k] ?? ''));
         }
-        out.push({ t: 'table', head, align, rows });
+        // başlık satırının bütün hücreleri boşsa tablo başlıksızdır (GFM başlıksız tablo yazamaz; Defter böyle yazar)
+        out.push({ t: 'table', head: head.every((c) => c === '') ? null : head, align, rows });
         continue;
       }
     }
@@ -304,7 +308,7 @@ function tokenize(src, ctx) {
   while (i < src.length) {
     const c = src[i];
     if (c === '\\') {
-      if (src[i + 1] === '\n') { text = text.replace(/ +$/, ''); push({ t: 'br' }); i += 2; while (src[i] === ' ') i++; continue; }
+      if (src[i + 1] === '\n') { push({ t: 'br' }); i += 2; while (src[i] === ' ') i++; continue; } // ters bölüden önceki boşluk metne aittir
       if (ESCAPABLE.test(src[i + 1] || '')) { text += src[i + 1]; i += 2; continue; }
       text += c; i++; continue;
     }
@@ -465,10 +469,10 @@ function renderInline(nodes, ctx) {
   let out = '';
   for (const n of nodes) {
     switch (n.t) {
-      case 'text': out += esc(n.s); break;
-      case 'delim': out += esc(n.ch.repeat(n.n)); break;
+      case 'text': out += escText(n.s); break;
+      case 'delim': out += escText(n.ch.repeat(n.n)); break;
       case 'html': out += n.s; break;
-      case 'code': out += `<code>${esc(n.s)}</code>`; break;
+      case 'code': out += `<code>${escText(n.s)}</code>`; break;
       case 'br': out += '<br>'; break;
       case 'em': case 'strong': case 's': out += `<${n.t}>${renderInline(n.children, ctx)}</${n.t}>`; break;
       case 'a': {
@@ -482,7 +486,7 @@ function renderInline(nodes, ctx) {
           out += `<img src="${esc(n.href.replace(/ /g, '%20'))}" alt="${esc(alt)}"${n.title ? ` title="${esc(n.title)}"` : ''}>`;
         } else {
           ctx.note('göreli görsel yolu (yerine adı yazıldı)');
-          out += esc(`[${alt || n.href}]`);
+          out += escText(`[${alt || n.href}]`);
         }
         break;
       }
@@ -505,7 +509,7 @@ function render(blocks, ctx, tight = false) {
         const l = Math.min(4, b.level);
         return `<h${l}>${inline(b.text, ctx)}</h${l}>`;
       }
-      case 'code': return `<pre><code data-lang="${esc(b.lang || 'kod')}">${esc(b.text)}</code></pre>`;
+      case 'code': return `<pre><code data-lang="${esc(b.lang || 'kod')}">${escText(b.text)}</code></pre>`;
       case 'hr': return '<hr>';
       case 'quote': return `<blockquote>${render(b.children, ctx) || '<p><br></p>'}</blockquote>`;
       case 'html': return b.html;
@@ -528,7 +532,7 @@ function render(blocks, ctx, tight = false) {
       }
       case 'table': {
         const cell = (tagName, s, k) => `<${tagName}${b.align[k] ? ` style="text-align: ${b.align[k]}"` : ''}>${inline(s, ctx)}</${tagName}>`;
-        const head = `<thead><tr>${b.head.map((s, k) => cell('th', s, k)).join('')}</tr></thead>`;
+        const head = b.head ? `<thead><tr>${b.head.map((s, k) => cell('th', s, k)).join('')}</tr></thead>` : '';
         const body = b.rows.length ? `<tbody>${b.rows.map((r) => `<tr>${r.map((s, k) => cell('td', s, k)).join('')}</tr>`).join('')}</tbody>` : '';
         return `<table>${head}${body}</table>`;
       }
@@ -548,10 +552,17 @@ export function fromMarkdown(source) {
   const ctx = { refs: new Map(), note: (k) => notes.set(k, (notes.get(k) || 0) + 1) };
   let text = String(source).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\u0000/g, '\uFFFD');
   let title = '';
-  const fm = /^---\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/.exec(text);
+  // Ön bilgi: ilk satır "---", hemen ardından "anahtar: değer" ve kapanışa kadar YAML'a benzeyen satırlar.
+  // Belgenin başındaki yatay çizgi ("---" ve boş satır) ön bilgi sanılmaz.
+  const fm = /^---\n([A-Za-z_][\w-]*:(?:[ \t].*)?\n(?:(?:[A-Za-z_][\w-]*:(?:[ \t].*)?|[ \t]+\S.*|-[ \t].*|#.*|[ \t]*)\n)*?)(?:---|\.\.\.)[ \t]*(?:\n|$)/.exec(text);
   if (fm) {
     const t = /^title:[ \t]*(.+)$/m.exec(fm[1]);
-    if (t) title = t[1].trim().replace(/^(["'])(.*)\1$/, '$2');
+    if (t) {
+      const v = t[1].trim();
+      if (/^".*"$/.test(v)) {
+        try { title = JSON.parse(v); } catch { title = v.slice(1, -1); }
+      } else title = v.replace(/^'(.*)'$/, (_, x) => x.replace(/''/g, "'"));
+    }
     text = text.slice(fm[0].length);
   }
   const lines = text.replace(/\n$/, '').split('\n').map(untab);
