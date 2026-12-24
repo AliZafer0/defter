@@ -15,7 +15,8 @@
 //
 // Saf JavaScript; Node'da sınanır.
 
-import { blobToDataUrl, referencedIds } from './images.js';
+import { blobToDataUrl, dataUrlToBlob, mapSources, referencedIds, REF } from './images.js';
+import { cleanTitle } from './documents.js';
 
 export const BICIM = 'defter-yedek';
 export const SURUM = 1;
@@ -91,4 +92,177 @@ export function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1048576) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB`;
+}
+
+// ---------- Geri yükleme ----------
+
+const ID = /^[a-z0-9]{6,32}$/;
+const SHA = /^[0-9a-f]{64}$/;
+const MAX_HTML = 20 * 1024 * 1024;
+const sayi = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/**
+ * Yedek dosyasını okur ve biçimini denetler. Yedek başka bir yerden geldiyse güvenilmez sayılır:
+ * HTML geri yüklemede ayrıca süzülür, görseller içerikten yeniden kimlik alır.
+ * @returns {{ backup: object | null, error: string | null, warnings: string[] }}
+ */
+export function readBackup(text) {
+  const fail = (error) => ({ backup: null, error, warnings: [] });
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return fail('Dosya okunamadı: geçerli bir JSON değil.');
+  }
+  if (!v || typeof v !== 'object' || v.bicim !== BICIM) return fail('Bu bir Defter yedeği değil.');
+  if (typeof v.surum !== 'number' || v.surum > SURUM) return fail('Bu yedek Defter\'in daha yeni bir sürümüyle alınmış; önce sayfayı yenile.');
+  if (!Array.isArray(v.belgeler)) return fail('Yedekte belge listesi yok.');
+  const warnings = [];
+  const belgeler = [];
+  const ids = new Set();
+  v.belgeler.forEach((d, i) => {
+    const ok = d && typeof d === 'object' && ID.test(d.id) && typeof d.html === 'string' && d.html.length <= MAX_HTML && !ids.has(d.id);
+    if (!ok) return warnings.push(`${i + 1}. belge bozuk, atlandı.`);
+    ids.add(d.id);
+    const history = (Array.isArray(d.history) ? d.history : []).filter(
+      (s) => s && typeof s === 'object' && typeof s.html === 'string' && s.html.length <= MAX_HTML && sayi(s.at),
+    );
+    if (Array.isArray(d.history) && history.length !== d.history.length) warnings.push(`“${cleanTitle(String(d.title ?? '')) || 'Adsız belge'}” belgesinin bozuk sürümleri atlandı.`);
+    const created = sayi(d.created) ? d.created : sayi(d.updated) ? d.updated : 0;
+    belgeler.push({
+      id: d.id,
+      title: cleanTitle(typeof d.title === 'string' ? d.title : ''),
+      html: d.html,
+      created,
+      updated: sayi(d.updated) ? d.updated : created,
+      history: history.map((s) => ({
+        id: typeof s.id === 'string' ? s.id.slice(0, 40) : `${s.at.toString(36)}-y`,
+        at: s.at,
+        title: cleanTitle(typeof s.title === 'string' ? s.title : ''),
+        html: s.html,
+        auto: s.auto === true,
+        label: typeof s.label === 'string' ? s.label.slice(0, 80) : '',
+      })),
+    });
+  });
+  const gorseller = {};
+  if (v.gorseller && typeof v.gorseller === 'object') {
+    for (const [k, url] of Object.entries(v.gorseller)) {
+      if (SHA.test(k) && typeof url === 'string') gorseller[k] = url;
+      else warnings.push('Tanınmayan bir görsel atlandı.');
+    }
+  }
+  if (!belgeler.length) return { backup: null, error: 'Yedekte geri yüklenecek belge yok.', warnings };
+  const surum = belgeler.reduce((n, d) => n + d.history.length, 0);
+  return {
+    backup: {
+      olusturma: typeof v.olusturma === 'string' ? v.olusturma : null,
+      etkin: ids.has(v.etkin) ? v.etkin : null,
+      belgeler,
+      gorseller,
+      ozet: { belge: belgeler.length, surum, gorsel: Object.keys(gorseller).length },
+    },
+    error: null,
+    warnings,
+  };
+}
+
+/**
+ * Yedekteki belgelerden hangileri burada da var? (Aynı kimlik.) Aynı içerikteyse `same`, farklıysa `differs`.
+ * @returns {Promise<{ same: string[], differs: string[], fresh: string[] }>}
+ */
+export async function compareBackup(backup, library) {
+  const out = { same: [], differs: [], fresh: [] };
+  for (const d of backup.belgeler) {
+    if (!library.has(d.id)) out.fresh.push(d.id);
+    else {
+      const { doc } = await library.load(d.id);
+      (doc && doc.html === d.html && (doc.title ?? '') === d.title ? out.same : out.differs).push(d.id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Yedeği geri yükler.
+ *  mode "ekle":     buradaki belgeler kalır. Yedekteki yeni belgeler eklenir; burada da olan ama içeriği farklı
+ *                   belge "(yedekten)" ekli adla yeni bir belge olur; aynısı atlanır.
+ *  mode "degistir": yedekteki belgeler kimlikleriyle yazılır (varsa üzerine), yedekte olmayan belgeler silinir.
+ * Görseller içerikten yeniden kimlik alır; kimlik değişirse HTML'deki anışlar düzeltilir. Bozuk ya da desteklenmeyen
+ * görsel yüklenmez, belgede eksik görünür.
+ * @param {{ mode: 'ekle'|'degistir', sanitize?: (html: string) => string }} opts
+ * @returns {Promise<{ added: number, replaced: number, copied: number, skipped: number, removed: number, images: number, badImages: number, failed: string[], active: string | null }>}
+ */
+export async function restoreBackup(backup, library, images, opts) {
+  const clean = opts.sanitize ?? ((h) => h);
+  const report = { added: 0, replaced: 0, copied: 0, skipped: 0, removed: 0, images: 0, badImages: 0, failed: [], active: null };
+
+  // 1. görseller
+  const remap = new Map();
+  for (const [key, url] of Object.entries(backup.gorseller)) {
+    const blob = dataUrlToBlob(url);
+    if (!blob) {
+      report.badImages++;
+      continue;
+    }
+    const res = await images.put(blob);
+    if (!res.ok) {
+      report.badImages++;
+      continue;
+    }
+    report.images++;
+    if (res.id !== key) remap.set(key, res.id);
+  }
+  const fix = (html) =>
+    clean(
+      remap.size
+        ? mapSources(html, (src) => {
+            const m = REF.exec(src);
+            return m && remap.has(m[1]) ? `gorsel:${remap.get(m[1])}` : null;
+          })
+        : html,
+    );
+
+  // 2. belgeler
+  const cmp = await compareBackup(backup, library);
+  const same = new Set(cmp.same);
+  const differs = new Set(cmp.differs);
+  const kept = new Set();
+  for (const d of backup.belgeler) {
+    const doc = { ...d, html: fix(d.html) };
+    const history = d.history.map((s) => ({ ...s, html: fix(s.html) }));
+    let id = d.id;
+    if (opts.mode === 'ekle') {
+      if (same.has(d.id)) {
+        report.skipped++;
+        kept.add(d.id);
+        continue;
+      }
+      if (differs.has(d.id)) {
+        id = library.freeId();
+        doc.title = cleanTitle(`${d.title || 'Adsız belge'} (yedekten)`);
+      }
+    }
+    const res = await library.put({ ...doc, id }, history);
+    if (!res.ok) {
+      report.failed.push(d.title || 'Adsız belge');
+      continue;
+    }
+    kept.add(id);
+    if (opts.mode === 'degistir' && (same.has(d.id) || differs.has(d.id))) report.replaced++;
+    else if (id !== d.id) report.copied++;
+    else report.added++;
+  }
+
+  // 3. değiştir: yedekte olmayanlar silinir (yalnız yedek yazılabildiyse)
+  if (opts.mode === 'degistir' && !report.failed.length) {
+    for (const meta of library.docs) {
+      if (kept.has(meta.id)) continue;
+      await library.remove(meta.id);
+      report.removed++;
+    }
+  }
+
+  report.active = opts.mode === 'degistir' && backup.etkin && library.has(backup.etkin) ? backup.etkin : null;
+  return report;
 }

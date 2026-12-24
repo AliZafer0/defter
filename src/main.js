@@ -12,7 +12,7 @@ import { openStore, createMemoryStore } from './storage.js';
 import { openLibrary, cleanTitle } from './documents.js';
 import { coordinateTabs } from './tabs.js';
 import { createImageStore } from './images.js';
-import { createBackup, backupText, backupName, formatSize } from './yedek.js';
+import { createBackup, backupText, backupName, formatSize, readBackup, compareBackup, restoreBackup } from './yedek.js';
 import { createSidebar } from './sidebar.js';
 import { toMarkdown } from './markdown.js';
 import { fromMarkdown } from './markdown-oku.js';
@@ -699,6 +699,7 @@ async function exportHTML() {
 
 async function openFile(file) {
   if (readOnly()) return;
+  if (/\.json$/i.test(file.name) || file.type === 'application/json') return restoreFromFile(file);
   if (file.size > 5_000_000) return say('Dosya çok büyük (en çok 5 MB).');
   const text = await file.text();
   let html;
@@ -728,6 +729,80 @@ async function openFile(file) {
   changed();
   say(`${file.name} yeni belge olarak açıldı.${notice}`);
 }
+/** Yedek dosyasını okur, ne yapılacağını sorar ve geri yükler. */
+async function restoreFromFile(file) {
+  if (readOnly()) return false;
+  if (file.size > 300_000_000) return say('Yedek çok büyük (en çok 300 MB).'), false;
+  const { backup, error, warnings } = readBackup(await file.text());
+  if (error) return say(error), false;
+  if (!(await saveNow())) return false;
+  const cmp = await compareBackup(backup, library);
+  const { belge, surum, gorsel } = backup.ozet;
+  const tarih = backup.olusturma ? new Date(backup.olusturma) : null;
+  const ne = `${belge} belge, ${surum} sürüm, ${gorsel} görsel`;
+  const ortak = cmp.same.length + cmp.differs.length;
+  $('#geri-yukle-ozet').textContent =
+    `${file.name}${tarih && !Number.isNaN(+tarih) ? ` · ${tarih.toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}: ${ne}.` +
+    (ortak ? ` ${ortak} belge burada da var${cmp.differs.length ? `, ${cmp.differs.length} tanesinin içeriği farklı` : ', içerikleri aynı'}.` : '') +
+    (warnings.length ? ` ${warnings.length} bozuk kayıt atlanacak.` : '');
+  const dialog = $('#geri-yukle');
+  const btn = $('#geri-yukle-dugme');
+  const kip = () => dialog.querySelector('input[name="geri-kip"]:checked').value;
+  const silinecek = library.docs.filter((d) => !backup.belgeler.some((b) => b.id === d.id)).length;
+  const guncelle = () => {
+    const degistir = kip() === 'degistir';
+    $('#geri-once-kutu').hidden = !degistir;
+    $('#geri-uyari').hidden = !degistir;
+    $('#geri-uyari').textContent = degistir
+      ? `Buradaki ${library.docs.length} belgeden ${silinecek} tanesi yedekte yok; bunlar sürüm geçmişleriyle birlikte silinir.${cmp.differs.length ? ` ${cmp.differs.length} belgenin buradaki hali yedektekiyle değişir.` : ''}`
+      : '';
+    btn.textContent = degistir ? 'Sil ve geri yükle' : 'Ekle';
+    btn.className = degistir ? 'tehlike' : 'ana';
+  };
+  dialog.querySelector('input[value="ekle"]').checked = true;
+  $('#geri-once').checked = true;
+  guncelle();
+  dialog.addEventListener('change', guncelle);
+  dialog.returnValue = '';
+  dialog.showModal();
+  const answer = await new Promise((r) => dialog.addEventListener('close', () => r(dialog.returnValue), { once: true }));
+  dialog.removeEventListener('change', guncelle);
+  if (answer !== 'yukle') return false;
+  const mode = kip();
+  if (mode === 'degistir' && $('#geri-once').checked) await actions.yedekle();
+  clearTimeout(saveTimer);
+  say('Geri yükleniyor…');
+  let r;
+  try {
+    r = await restoreBackup(backup, library, images, { mode, sanitize });
+  } catch (err) {
+    console.error(err);
+    return say('Geri yüklenemedi: tarayıcı deposuna yazılamadı.'), false;
+  }
+  if (r.active) await library.setActive(r.active);
+  else if (!library.has(docId)) await library.setActive(library.docs[0].id);
+  lastSaved = { id: null, title: null, html: null };
+  await showActive(false);
+  sidebar?.render();
+  tabs?.announceSave(Date.now());
+  scheduleCollect();
+  const parca = [
+    r.added && `${r.added} belge eklendi`,
+    r.copied && `${r.copied} belge “(yedekten)” adıyla eklendi`,
+    r.replaced && `${r.replaced} belge yedektekiyle değişti`,
+    r.skipped && `${r.skipped} belge zaten aynıydı`,
+    r.removed && `${r.removed} belge silindi`,
+    r.images && `${r.images} görsel`,
+  ].filter(Boolean);
+  const sorun = [r.failed.length && `${r.failed.length} belge yazılamadı (depo dolu olabilir)`, r.badImages && `${r.badImages} görsel bozuktu`].filter(Boolean);
+  say(`Yedek yüklendi: ${parca.join(', ') || 'değişiklik yok'}.${sorun.length ? ` Sorun: ${sorun.join(', ')}.` : ''}`);
+  return true;
+}
+$('#yedek-dosya').addEventListener('change', (e) => {
+  if (e.target.files[0]) restoreFromFile(e.target.files[0]);
+  e.target.value = '';
+});
+
 $('#belge-dosya').addEventListener('change', (e) => {
   if (e.target.files[0]) openFile(e.target.files[0]);
   e.target.value = '';
@@ -772,6 +847,9 @@ const actions = {
   yazdir() {
     refreshCode(true);
     print();
+  },
+  geriyukle() {
+    if (!readOnly()) $('#yedek-dosya').click();
   },
   async yedekle() {
     const btn = $('[data-action="yedekle"]');
@@ -969,7 +1047,7 @@ function showBanner(kind) {
   $('#sekme-koru').hidden = kind !== 'cakisma';
 }
 
-const EDIT_CONTROLS = '.arac button, .arac select, .arac input, .gorsel-bar button, [data-action="yeni"], [data-action="ac"], [data-action="sablon"], [data-bul="degistir"], [data-bul="tumu"], #bul-yeni, #surum-yukle, #belge-yeni';
+const EDIT_CONTROLS = '.arac button, .arac select, .arac input, .gorsel-bar button, [data-action="yeni"], [data-action="ac"], [data-action="sablon"], [data-action="geriyukle"], [data-bul="degistir"], [data-bul="tumu"], #bul-yeni, #surum-yukle, #belge-yeni';
 async function applyRole(next, why) {
   role = next;
   const reader = role === 'izleyici';

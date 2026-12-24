@@ -183,6 +183,30 @@ class Library {
     return this.store.set(histKey(id), history);
   }
 
+  /** Bu kitaplıkta kullanılmayan yeni bir kimlik. */
+  freeId() {
+    let id = newId(this.now(), this.random);
+    while (this.has(id)) id = newId(this.now(), this.random);
+    return id;
+  }
+
+  /**
+   * Dışarıdan (yedekten) gelen belgeyi kimliği, tarihleri ve geçmişiyle yazar; varsa üzerine yazar.
+   * Belge ve geçmiş geri okunup denetlenir; biri tutmazsa dizin değişmez.
+   * @returns {Promise<{ ok: boolean, reason?: string }>}
+   */
+  async put({ id, title, html, created, updated }, history = []) {
+    if (!ID.test(id)) return { ok: false, reason: 'id' };
+    const okDoc = await writeChecked(this.store, docKey(id), { id, title, html, at: updated, created });
+    const okHist = history.length ? await writeChecked(this.store, histKey(id), history) : (await this.store.delete(histKey(id)), true);
+    if (!okDoc || !okHist) return { ok: false, reason: 'write' };
+    const entry = this.index.belgeler.find((d) => d.id === id);
+    if (entry) Object.assign(entry, { title, created, updated });
+    else this.index.belgeler.push({ id, title, created, updated });
+    const res = await this.saveIndex();
+    return res.ok ? { ok: true } : res;
+  }
+
   /** Yeni belge; etkin yapılmaz. Kimliği döner. */
   async create({ title = '', html = '' } = {}) {
     let id = newId(this.now(), this.random);

@@ -237,6 +237,11 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
 .pencere h2 { margin: 0; font: 600 20px/1.2 var(--serif); }
 .pencere label { display: grid; gap: 4px; font-size: 13px; color: var(--soluk); }
 .pencere label.kutu { display: flex; align-items: center; gap: 8px; color: var(--murekkep); }
+.geri-kipler { display: grid; gap: 8px; }
+.geri-kipler label.kutu { align-items: flex-start; padding: 9px 11px; border: 1px solid var(--cizgi); border-radius: 8px; line-height: 1.45; cursor: pointer; }
+.geri-kipler label.kutu:has(input:checked) { border-color: var(--vurgu); background: var(--vurgu-acik); }
+.geri-kipler input { margin-top: 3px; }
+#geri-uyari { color: #a3261b; }
 .pencere input[type='text'], .pencere input[type='number'], .bul input[type='search'], .bul input[type='text'] {
   border: 1px solid var(--cizgi);
   border-radius: 8px;

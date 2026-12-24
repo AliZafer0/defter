@@ -89,6 +89,10 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
           Tümünü yedekle
         </button>
+        <button type="button" data-action="geriyukle" class="kenar-yedek" title="Defter yedeğini (.json) geri yükle">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+          Yedekten yükle
+        </button>
       </div>
     </aside>
     <div id="kenar-perde" class="kenar-perde" hidden></div>
@@ -115,7 +119,8 @@
   </footer>
 
   <input type="file" id="gorsel-dosya" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-  <input type="file" id="belge-dosya" accept=".html,.htm,.txt,.md,.markdown,text/html,text/plain,text/markdown" hidden>
+  <input type="file" id="belge-dosya" accept=".html,.htm,.txt,.md,.markdown,.json,text/html,text/plain,text/markdown,application/json" hidden>
+  <input type="file" id="yedek-dosya" accept=".json,application/json" hidden>
 
   <!-- Bul ve değiştir (sayfayı kapatmayan pencere) -->
   <dialog id="bul" class="bul" aria-label="Bul ve değiştir">
@@ -155,6 +160,20 @@
       <h2 id="belge-sil-baslik">Belge silinsin mi?</h2>
       <p class="not" id="belge-sil-metin"></p>
       <div class="dugmeler"><button value="iptal" autofocus>Vazgeç</button><button value="sil" class="tehlike">Sil</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="geri-yukle" aria-labelledby="geri-yukle-baslik">
+    <form method="dialog" class="pencere">
+      <h2 id="geri-yukle-baslik">Yedekten geri yükle</h2>
+      <p class="not" id="geri-yukle-ozet"></p>
+      <div class="geri-kipler" role="radiogroup" aria-label="Nasıl yüklensin">
+        <label class="kutu"><input type="radio" name="geri-kip" value="ekle" checked><span><b>Ekle.</b> Buradaki belgeler kalır. Burada da olup içeriği farklı olan belge “(yedekten)” adıyla ayrıca eklenir.</span></label>
+        <label class="kutu"><input type="radio" name="geri-kip" value="degistir"><span><b>Değiştir.</b> Buradaki bütün belgeler silinir, yerine yedektekiler konur.</span></label>
+      </div>
+      <label class="kutu" id="geri-once-kutu" hidden><input type="checkbox" id="geri-once" checked> Önce şu anki belgelerin yedeğini indir</label>
+      <p class="not" id="geri-uyari" hidden></p>
+      <div class="dugmeler"><button value="iptal">Vazgeç</button><button value="yukle" class="ana" id="geri-yukle-dugme">Geri yükle</button></div>
     </form>
   </dialog>
 
@@ -198,7 +217,7 @@
   <dialog id="yardim" aria-labelledby="yardim-baslik">
     <form method="dialog" class="pencere">
       <h2 id="yardim-baslik">Defter</h2>
-      <p>Yazdığın her şey bu tarayıcıda kendiliğinden kaydedilir; hiçbir şey bir sunucuya gönderilmez. Başka bir cihaza taşımak için <b>İndir</b> ile HTML olarak al, <b>Aç</b> ile geri yükle. <b>.md</b> Markdown olarak indirir; renk ve hizalama gibi Markdown'da karşılığı olmayan biçimler atılır. Belgeler listesinin altındaki <b>Tümünü yedekle</b> bütün belgeleri, sürüm geçmişlerini ve görselleri tek bir <code>.json</code> dosyasına indirir; tarayıcı verisini silmeden ya da cihaz değiştirmeden önce al. <b>Aç</b> Markdown dosyalarını da okur: CommonMark, GFM tabloları, üstü çizili ve görev listeleri; ilk 1. düzey başlık belgenin adı olur.</p>
+      <p>Yazdığın her şey bu tarayıcıda kendiliğinden kaydedilir; hiçbir şey bir sunucuya gönderilmez. Başka bir cihaza taşımak için <b>İndir</b> ile HTML olarak al, <b>Aç</b> ile geri yükle. <b>.md</b> Markdown olarak indirir; renk ve hizalama gibi Markdown'da karşılığı olmayan biçimler atılır. Belgeler listesinin altındaki <b>Tümünü yedekle</b> bütün belgeleri, sürüm geçmişlerini ve görselleri tek bir <code>.json</code> dosyasına indirir; tarayıcı verisini silmeden ya da cihaz değiştirmeden önce al. <b>Yedekten yükle</b> (ya da <b>Aç</b> ile seçilen yedek) belgeleri ya mevcutların yanına ekler ya da hepsinin yerine koyar. <b>Aç</b> Markdown dosyalarını da okur: CommonMark, GFM tabloları, üstü çizili ve görev listeleri; ilk 1. düzey başlık belgenin adı olur.</p>
       <table class="kisayol">
         <tbody>
           <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></td><td>Kalın, italik, altı çizili</td></tr>
