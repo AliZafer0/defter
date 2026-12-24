@@ -13,6 +13,7 @@ import { openLibrary, cleanTitle } from './documents.js';
 import { coordinateTabs } from './tabs.js';
 import { createImageStore } from './images.js';
 import { createSidebar } from './sidebar.js';
+import { toMarkdown } from './markdown.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -745,6 +746,16 @@ const actions = {
     openDialog('gecmis');
   },
   html: exportHTML,
+  async md() {
+    refreshCode(true);
+    // Görseller veri adresi olarak gömülür; dosya tek başına taşınır.
+    const html = await images.toExport(sanitize(editor.innerHTML));
+    const body = new DOMParser().parseFromString(`<!doctype html><body>${html}`, 'text/html').body;
+    const { text, lost } = toMarkdown(body, { title: titleInput.value });
+    download(`${slug(titleInput.value)}.md`, 'text/markdown', text);
+    const atilan = [...lost].map(([k, n]) => (n > 1 ? `${k} (${n})` : k)).join(', ');
+    say(atilan ? `Markdown indirildi. Markdown'da karşılığı olmayanlar: ${atilan}.` : 'Markdown indirildi.');
+  },
   txt() {
     download(`${slug(titleInput.value)}.txt`, 'text/plain', `${titleInput.value ? `${titleInput.value}\n\n` : ''}${editor.innerText}`);
     say('Metin indirildi.');
