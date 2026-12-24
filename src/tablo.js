@@ -121,3 +121,107 @@ export function hucreSirasi(td, geri = false) {
   const i = hepsi.indexOf(td);
   return hepsi[geri ? i - 1 : i + 1] || null;
 }
+
+// ---------- Tablo düzenleme: satır ve sütun ----------
+//
+// Tablo bir modele okunur, model saf işlevlerle değişir, sonra HTML'e geri yazılır. Editör yeni tabloyu
+// eskisinin yerine tek bir düzenleme komutuyla koyar; böylece her işlem tek Ctrl+Z ile geri alınır.
+//
+// Model: { baslik: boolean, satirlar: Hucre[][] }; Hucre = { ic: string (HTML), hiza: '' | 'left' | 'center' | 'right' | 'justify' }.
+// baslik doğruysa satirlar[0] başlık satırıdır (<thead> içinde <th>'ler).
+
+const bos = (hiza = '') => ({ ic: '<br>', hiza });
+
+/** Satır uzunluklarını eşitler (eksik hücreler boş, sütunun hizasıyla). */
+export function duzle(m) {
+  const k = Math.max(1, ...m.satirlar.map((s) => s.length));
+  const hiza = Array.from({ length: k }, (_, j) => m.satirlar.find((s) => s[j])?.[j].hiza ?? '');
+  return { baslik: m.baslik, satirlar: m.satirlar.map((s) => Array.from({ length: k }, (_, j) => s[j] ?? bos(hiza[j]))) };
+}
+
+/** Sütunun hizası: ilk gövde hücresinden (yoksa başlıktan), Markdown dışa aktarımıyla aynı kural. */
+export function sutunHizasi(m, j) {
+  const ilk = m.satirlar[m.baslik && m.satirlar.length > 1 ? 1 : 0];
+  return ilk?.[j]?.hiza ?? '';
+}
+
+const kopya = (m) => ({ baslik: m.baslik, satirlar: m.satirlar.map((s) => s.map((h) => ({ ...h }))) });
+const sinirla = (n, a, b) => Math.min(b, Math.max(a, n));
+
+/**
+ * Her işlem { model, hedef: [satır, sütun] } döner; hedef imlecin gideceği hücredir.
+ * model null ise tablo silinmelidir (son satır ya da son sütun silindi). İşlem yapılamıyorsa null döner.
+ */
+export function satirEkle(m, i, sonra = true) {
+  if (m.satirlar.length >= SINIR.satir + (m.baslik ? 1 : 0)) return null;
+  const y = kopya(m);
+  // başlığın üstüne satır eklenmez: yeni satır başlığın hemen altına, ilk gövde satırı olur
+  let yer = sonra ? i + 1 : i;
+  if (y.baslik && yer === 0) yer = 1;
+  y.satirlar.splice(yer, 0, y.satirlar[0].map((_, j) => bos(sutunHizasi(m, j))));
+  return { model: y, hedef: [yer, 0] };
+}
+
+/** i: imlecin bulunduğu satır (yeni sütunda aynı satıra gidilir). */
+export function sutunEkle(m, j, sonra = true, i = 0) {
+  if (m.satirlar[0].length >= SINIR.sutun) return null;
+  const y = kopya(m);
+  const yer = sonra ? j + 1 : j;
+  for (const s of y.satirlar) s.splice(yer, 0, bos());
+  return { model: y, hedef: [i, yer] };
+}
+
+export function satirSil(m, i) {
+  if (m.satirlar.length <= 1) return { model: null, hedef: null };
+  const y = kopya(m);
+  y.satirlar.splice(i, 1);
+  if (i === 0) y.baslik = false; // başlık satırı silindi: kalan satırlar gövde
+  return { model: y, hedef: [sinirla(i, 0, y.satirlar.length - 1), 0] };
+}
+
+export function sutunSil(m, j, i = 0) {
+  if (m.satirlar[0].length <= 1) return { model: null, hedef: null };
+  const y = kopya(m);
+  for (const s of y.satirlar) s.splice(j, 1);
+  return { model: y, hedef: [i, sinirla(j, 0, y.satirlar[0].length - 1)] };
+}
+
+/** Satırı yukarı (−1) ya da aşağı (+1) taşır. Başlık satırı yerinde kalır, gövde satırı başlığa çıkmaz. */
+export function satirTasi(m, i, yon) {
+  const h = i + yon;
+  if (h < 0 || h >= m.satirlar.length || (m.baslik && (i === 0 || h === 0))) return null;
+  const y = kopya(m);
+  [y.satirlar[i], y.satirlar[h]] = [y.satirlar[h], y.satirlar[i]];
+  return { model: y, hedef: [h, 0] };
+}
+
+export function sutunTasi(m, j, yon, i = 0) {
+  const h = j + yon;
+  if (h < 0 || h >= m.satirlar[0].length) return null;
+  const y = kopya(m);
+  for (const s of y.satirlar) [s[j], s[h]] = [s[h], s[j]];
+  return { model: y, hedef: [i, h] };
+}
+
+/** Sütundaki bütün hücreleri hizalar ('' = varsayılan, soldan). */
+export function hizala(m, j, hiza, i = 0) {
+  const y = kopya(m);
+  for (const s of y.satirlar) s[j].hiza = hiza;
+  return { model: y, hedef: [i, j] };
+}
+
+/** İlk satırı başlık yapar ya da başlıktan çıkarır. Tek satırlık tablo başlıksız kalamaz değil: kalabilir. */
+export function baslikDegistir(m) {
+  const y = kopya(m);
+  y.baslik = !y.baslik;
+  return { model: y, hedef: [0, 0] };
+}
+
+/** Modelden tablo HTML'i (editörün ürettiği biçimde). */
+export function modeldenHtml(m) {
+  const hucreHtml = (tag, h) => `<${tag}${h.hiza ? ` style="text-align: ${h.hiza}"` : ''}>${h.ic || '<br>'}</${tag}>`;
+  const tr = (s, tag) => `<tr>${s.map((h) => hucreHtml(tag, h)).join('')}</tr>`;
+  const [ilk, ...kalan] = m.satirlar;
+  const govde = m.baslik ? kalan : m.satirlar;
+  return `<table>${m.baslik ? `<thead>${tr(ilk, 'th')}</thead>` : ''}${govde.length ? `<tbody>${govde.map((s) => tr(s, 'td')).join('')}</tbody>` : ''}</table>`;
+}

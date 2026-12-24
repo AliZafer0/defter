@@ -119,6 +119,33 @@
           <button type="button" data-w="">1</button>
           <button type="button" data-img="sil" title="Görseli sil" aria-label="Görseli sil">✕</button>
         </div>
+        <div class="tablo-bar" id="tablo-bar" hidden role="toolbar" aria-label="Tablo">
+          <span class="grup" role="group" aria-label="Satır">
+            <span class="ad" aria-hidden="true">Satır</span>
+            <button type="button" data-tablo="satir-ust" title="Üste satır ekle" aria-label="Üste satır ekle">+↑</button>
+            <button type="button" data-tablo="satir-alt" title="Alta satır ekle (Ctrl+Enter)" aria-label="Alta satır ekle">+↓</button>
+            <button type="button" data-tablo="satir-yukari" title="Satırı yukarı taşı" aria-label="Satırı yukarı taşı">⇡</button>
+            <button type="button" data-tablo="satir-asagi" title="Satırı aşağı taşı" aria-label="Satırı aşağı taşı">⇣</button>
+            <button type="button" data-tablo="satir-sil" title="Satırı sil" aria-label="Satırı sil">−</button>
+          </span>
+          <span class="grup" role="group" aria-label="Sütun">
+            <span class="ad" aria-hidden="true">Sütun</span>
+            <button type="button" data-tablo="sutun-sol" title="Sola sütun ekle" aria-label="Sola sütun ekle">+←</button>
+            <button type="button" data-tablo="sutun-sag" title="Sağa sütun ekle (Ctrl+Shift+Enter)" aria-label="Sağa sütun ekle">+→</button>
+            <button type="button" data-tablo="sutun-sola" title="Sütunu sola taşı" aria-label="Sütunu sola taşı">⇠</button>
+            <button type="button" data-tablo="sutun-saga" title="Sütunu sağa taşı" aria-label="Sütunu sağa taşı">⇢</button>
+            <button type="button" data-tablo="sutun-sil" title="Sütunu sil" aria-label="Sütunu sil">−</button>
+          </span>
+          <span class="grup" role="group" aria-label="Sütun hizası">
+            <button type="button" data-tablo="hiza-sol" title="Sütunu sola hizala" aria-label="Sütunu sola hizala" aria-pressed="false">⇤</button>
+            <button type="button" data-tablo="hiza-orta" title="Sütunu ortala" aria-label="Sütunu ortala" aria-pressed="false">↔</button>
+            <button type="button" data-tablo="hiza-sag" title="Sütunu sağa hizala" aria-label="Sütunu sağa hizala" aria-pressed="false">⇥</button>
+          </span>
+          <span class="grup">
+            <button type="button" data-tablo="baslik" title="İlk satırı başlık yap ya da başlıktan çıkar" aria-pressed="false">Başlık</button>
+            <button type="button" data-tablo="tablo-sil" title="Tabloyu sil" aria-label="Tabloyu sil">✕</button>
+          </span>
+        </div>
       </div>
     </main>
   </div>
@@ -238,10 +265,13 @@
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Geri al, yinele</td></tr>
           <tr><td><kbd>Tab</kbd> (kod bloğunda)</td><td>İki boşluk</td></tr>
           <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> (tabloda)</td><td>Sonraki, önceki hücre; son hücrede tablodan çıkar</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd> (tabloda)</td><td>Alta satır ekle</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> (tabloda)</td><td>Sağa sütun ekle</td></tr>
+          <tr><td><kbd>Alt</kbd>+<kbd>F10</kbd> (tabloda)</td><td>Tablo araç çubuğuna geç (oklarla gez, Esc ile hücreye dön)</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd> (kod bloğunda)</td><td>Bloktan çık</td></tr>
         </tbody>
       </table>
-      <p class="not">Excel'den kopyalanan hücreler, sekmeyle ayrılmış satırlar ve Markdown tablo metni yapıştırınca tablo olur. Tablo başlığa, listeye, alıntıya ya da başka bir tabloya girmez; içinde bulunduğun bloğun ardına eklenir.</p>
+      <p class="not">Excel'den kopyalanan hücreler, sekmeyle ayrılmış satırlar ve Markdown tablo metni yapıştırınca tablo olur. Tablo başlığa, listeye, alıntıya ya da başka bir tabloya girmez; içinde bulunduğun bloğun ardına eklenir. İmleç bir hücredeyken tablonun üstünde çıkan çubukla satır ve sütun eklenir, silinir, taşınır, sütun hizalanır; her işlem tek <kbd>Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır.</p>
       <p class="not">Görselleri sürükleyip bırakabilir ya da yapıştırabilirsin; büyük görseller 1600 piksele küçültülür. Bir görsele tıklayınca hizalama ve boyut seçenekleri çıkar.</p>
       <div class="dugmeler"><button value="kapat" class="ana">Tamam</button></div>
     </form>

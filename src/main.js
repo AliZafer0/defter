@@ -16,7 +16,10 @@ import { createBackup, backupText, backupName, formatSize, readBackup, compareBa
 import { createSidebar } from './sidebar.js';
 import { toMarkdown } from './markdown.js';
 import { fromMarkdown } from './markdown-oku.js';
-import { IZGARA, SINIR, bosTablo, metindenTablo, hucreSirasi } from './tablo.js';
+import {
+  IZGARA, SINIR, bosTablo, metindenTablo, hucreSirasi,
+  duzle, sutunHizasi, satirEkle, sutunEkle, satirSil, sutunSil, satirTasi, sutunTasi, hizala, baslikDegistir, modeldenHtml,
+} from './tablo.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -656,6 +659,167 @@ editor.addEventListener('keydown', (e) => {
   r.collapse(true);
   getSelection().removeAllRanges();
   getSelection().addRange(r);
+});
+
+// ---------- Tablo düzenleme: satır ve sütun ----------
+// İmleç bir hücredeyken tablonun üstünde bir araç çubuğu çıkar. Her işlem tabloyu modele okur, modeli
+// değiştirir ve yeni tabloyu eskisinin yerine tek bir insertHTML ile koyar: tek Ctrl+Z geri alır.
+const tabloBar = $('#tablo-bar');
+let aktifHucre = null;
+
+/** Tablonun modeli; birleştirilmiş hücre (colspan/rowspan) varsa null: satır/sütun işlemleri güvenli değil. */
+function tabloModeli(t) {
+  const satirlar = [];
+  for (const tr of t.rows) {
+    const s = [];
+    for (const c of tr.cells) {
+      if (c.colSpan > 1 || c.rowSpan > 1) return null;
+      s.push({ ic: c.innerHTML, hiza: c.style.textAlign || '' });
+    }
+    satirlar.push(s);
+  }
+  if (!satirlar.length) return null;
+  const ilk = t.rows[0];
+  const baslik = ilk.parentElement.tagName === 'THEAD' && [...ilk.cells].every((c) => c.tagName === 'TH');
+  return duzle({ baslik, satirlar });
+}
+
+function hucreKonumu(h) {
+  const t = h.closest('table');
+  return { t, i: [...t.rows].indexOf(h.parentElement), j: h.cellIndex };
+}
+
+const TABLO_ISLEM = {
+  'satir-ust': (m, i) => satirEkle(m, i, false),
+  'satir-alt': (m, i) => satirEkle(m, i, true),
+  'sutun-sol': (m, i, j) => sutunEkle(m, j, false, i),
+  'sutun-sag': (m, i, j) => sutunEkle(m, j, true, i),
+  'satir-sil': (m, i) => satirSil(m, i),
+  'sutun-sil': (m, i, j) => sutunSil(m, j, i),
+  'satir-yukari': (m, i) => satirTasi(m, i, -1),
+  'satir-asagi': (m, i) => satirTasi(m, i, 1),
+  'sutun-sola': (m, i, j) => sutunTasi(m, j, -1, i),
+  'sutun-saga': (m, i, j) => sutunTasi(m, j, 1, i),
+  'hiza-sol': (m, i, j) => hizala(m, j, '', i),
+  'hiza-orta': (m, i, j) => hizala(m, j, 'center', i),
+  'hiza-sag': (m, i, j) => hizala(m, j, 'right', i),
+  baslik: (m) => baslikDegistir(m),
+};
+const TABLO_DUYURU = {
+  'satir-ust': 'Üste satır eklendi.', 'satir-alt': 'Alta satır eklendi.', 'sutun-sol': 'Sola sütun eklendi.', 'sutun-sag': 'Sağa sütun eklendi.',
+  'satir-sil': 'Satır silindi.', 'sutun-sil': 'Sütun silindi.', 'satir-yukari': 'Satır yukarı taşındı.', 'satir-asagi': 'Satır aşağı taşındı.',
+  'sutun-sola': 'Sütun sola taşındı.', 'sutun-saga': 'Sütun sağa taşındı.', 'hiza-sol': 'Sütun sola hizalandı.', 'hiza-orta': 'Sütun ortalandı.',
+  'hiza-sag': 'Sütun sağa hizalandı.', baslik: 'Başlık satırı değişti.', 'tablo-sil': 'Tablo silindi.',
+};
+
+function tabloIslem(ad) {
+  if (readOnly() || !aktifHucre?.isConnected) return;
+  const { t, i, j } = hucreKonumu(aktifHucre);
+  editor.focus({ preventScroll: true });
+  const sel = getSelection();
+  const r = document.createRange();
+  r.selectNode(t);
+  let sonuc;
+  if (ad === 'tablo-sil') sonuc = { model: null };
+  else {
+    const m = tabloModeli(t);
+    if (!m) return say('Birleştirilmiş hücreli tabloda satır ve sütun düzenlenemez.');
+    sonuc = TABLO_ISLEM[ad](m, i, j);
+    if (!sonuc) return say('Bu işlem burada yapılamaz.');
+  }
+  sel.removeAllRanges();
+  sel.addRange(r);
+  if (!sonuc.model) {
+    document.execCommand('delete');
+    aktifHucre = null;
+  } else {
+    document.execCommand('insertHTML', false, modeldenHtml(sonuc.model).replace('<table>', '<table data-yeni="">'));
+    const y = editor.querySelector('table[data-yeni]');
+    if (y) {
+      y.removeAttribute('data-yeni');
+      const [hi, hj] = sonuc.hedef;
+      hucreyeGit(y.rows[hi]?.cells[hj] || y.querySelector('th, td'));
+    }
+  }
+  changed();
+  say(TABLO_DUYURU[ad]);
+  tabloBarGuncelle();
+}
+
+function tabloBarGuncelle() {
+  const node = getSelection().anchorNode;
+  const h = !readOnly() && editor.contains(node) && !closestIn(node, 'pre') ? closestIn(node, 'td, th') : null;
+  if (!h) {
+    if (tabloBar.contains(document.activeElement)) return; // çubukta gezinirken açık kalsın
+    aktifHucre = null;
+    tabloBar.hidden = true;
+    return;
+  }
+  aktifHucre = h;
+  const { t, i, j } = hucreKonumu(h);
+  const m = tabloModeli(t);
+  const butun = !!m;
+  const n = m ? m.satirlar.length : 0;
+  const k = m ? m.satirlar[0].length : 0;
+  const yapilamaz = {
+    'satir-ust': !butun, 'satir-alt': !butun, 'sutun-sol': !butun || k >= SINIR.sutun, 'sutun-sag': !butun || k >= SINIR.sutun,
+    'satir-sil': !butun, 'sutun-sil': !butun,
+    'satir-yukari': !butun || i === 0 || (m.baslik && i <= 1), 'satir-asagi': !butun || i >= n - 1 || (m.baslik && i === 0),
+    'sutun-sola': !butun || j === 0, 'sutun-saga': !butun || j >= k - 1,
+    'hiza-sol': !butun, 'hiza-orta': !butun, 'hiza-sag': !butun, baslik: !butun,
+  };
+  const hiza = m ? sutunHizasi(m, j) : '';
+  for (const b of tabloBar.querySelectorAll('button[data-tablo]')) {
+    const ad = b.dataset.tablo;
+    b.disabled = !!yapilamaz[ad];
+    if (ad.startsWith('hiza-')) b.setAttribute('aria-pressed', String({ 'hiza-sol': '', 'hiza-orta': 'center', 'hiza-sag': 'right' }[ad] === (hiza === 'left' ? '' : hiza)));
+    if (ad === 'baslik') b.setAttribute('aria-pressed', String(!!m?.baslik));
+  }
+  tabloBar.title = butun ? '' : 'Birleştirilmiş hücreli tabloda satır ve sütun düzenlenemez';
+  const paper = $('#kagit').getBoundingClientRect();
+  const tr = t.getBoundingClientRect();
+  tabloBar.hidden = false;
+  const yuk = tabloBar.offsetHeight;
+  const ust = tr.top - paper.top - yuk - 6;
+  tabloBar.style.top = `${ust < 0 ? tr.bottom - paper.top + 6 : ust}px`;
+  tabloBar.style.left = `${Math.max(8, Math.min(tr.left - paper.left, paper.width - tabloBar.offsetWidth - 8))}px`;
+}
+document.addEventListener('selectionchange', tabloBarGuncelle);
+tabloBar.addEventListener('mousedown', (e) => e.preventDefault());
+tabloBar.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tablo]');
+  if (b && !b.disabled) tabloIslem(b.dataset.tablo);
+});
+// Çubukta ok tuşlarıyla gezinme; Escape hücreye döner.
+tabloBar.addEventListener('keydown', (e) => {
+  const dugmeler = [...tabloBar.querySelectorAll('button:not(:disabled)')];
+  const i = dugmeler.indexOf(document.activeElement);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    dugmeler[(i + (e.key === 'ArrowRight' ? 1 : -1) + dugmeler.length) % dugmeler.length]?.focus();
+  } else if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault();
+    dugmeler[e.key === 'Home' ? 0 : dugmeler.length - 1]?.focus();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    const h = aktifHucre;
+    editor.focus({ preventScroll: true });
+    if (h?.isConnected) hucreyeGit(h);
+  }
+});
+// Hücredeyken: Ctrl+Enter alta satır, Ctrl+Shift+Enter sağa sütun, Alt+F10 tablo çubuğu.
+editor.addEventListener('keydown', (e) => {
+  const node = getSelection().anchorNode;
+  if (!closestIn(node, 'td, th') || closestIn(node, 'pre')) return;
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey) {
+    e.preventDefault();
+    tabloBarGuncelle();
+    tabloIslem(e.shiftKey ? 'sutun-sag' : 'satir-alt');
+  } else if (e.key === 'F10' && e.altKey) {
+    e.preventDefault();
+    tabloBarGuncelle();
+    tabloBar.querySelector('button:not(:disabled)')?.focus();
+  }
 });
 
 const templateGrid = $('#sablon-izgara');

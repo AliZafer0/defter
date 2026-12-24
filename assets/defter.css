@@ -177,6 +177,28 @@ button, input, select { font: inherit; color: inherit; }
 .gorsel-bar[hidden] { display: none; }
 .gorsel-bar button { border: 0; background: transparent; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
 .gorsel-bar button:hover { background: var(--vurgu-acik); }
+.tablo-bar {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  max-width: calc(100% - 16px);
+  padding: 3px;
+  background: var(--panel);
+  border: 1px solid var(--cizgi);
+  border-radius: 8px;
+  box-shadow: var(--golge);
+  font-size: 0.85rem;
+}
+.tablo-bar[hidden] { display: none; }
+.tablo-bar .grup { display: inline-flex; align-items: center; gap: 1px; }
+.tablo-bar .grup + .grup { padding-left: 8px; border-left: 1px solid var(--cizgi); }
+.tablo-bar .ad { padding: 0 4px; color: var(--soluk, inherit); opacity: 0.75; font-size: 0.78rem; }
+.tablo-bar button { min-width: 30px; min-height: 28px; border: 0; background: transparent; border-radius: 6px; padding: 2px 6px; cursor: pointer; font: inherit; color: inherit; }
+.tablo-bar button:hover:not(:disabled) { background: var(--vurgu-acik); }
+.tablo-bar button:disabled { opacity: 0.35; cursor: default; }
+.tablo-bar button[aria-pressed='true'] { background: var(--vurgu-acik); font-weight: 600; }
 
 /* Alt şerit */
 /* İki sekme: izleyici sekmede şerit ve salt okunur görünüm */
@@ -399,7 +421,7 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
 }
 
 @media print {
-  .ust, .arac, .alt, .gorsel-bar, dialog, .kenar, .kenar-perde { display: none !important; }
+  .ust, .arac, .alt, .gorsel-bar, .tablo-bar, dialog, .kenar, .kenar-perde { display: none !important; }
   .calisma { display: block; }
   body { display: block; background: #fff; }
   .masa { padding: 0; overflow: visible; }
