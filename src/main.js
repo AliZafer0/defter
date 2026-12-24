@@ -14,6 +14,7 @@ import { coordinateTabs } from './tabs.js';
 import { createImageStore } from './images.js';
 import { createSidebar } from './sidebar.js';
 import { toMarkdown } from './markdown.js';
+import { fromMarkdown } from './markdown-oku.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -701,10 +702,17 @@ async function openFile(file) {
   const text = await file.text();
   let html;
   let title = file.name.replace(/\.[^.]+$/, '');
+  let notice = '';
   if (/\.html?$/i.test(file.name) || file.type === 'text/html') {
     const doc = new DOMParser().parseFromString(text, 'text/html');
     title = doc.title || title;
     html = sanitize((doc.querySelector('article') || doc.body).innerHTML);
+  } else if (/\.(md|markdown|mdown|mkd)$/i.test(file.name) || file.type === 'text/markdown') {
+    const md = fromMarkdown(text);
+    html = sanitize(md.html);
+    title = md.title || title;
+    const notes = [...md.notes].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ');
+    if (notes) notice = ` Dönüştürülenler: ${notes}.`;
   } else {
     html = text
       .split(/\n{2,}/)
@@ -717,7 +725,7 @@ async function openFile(file) {
   titleInput.value = title;
   refreshCode(true);
   changed();
-  say(`${file.name} yeni belge olarak açıldı.`);
+  say(`${file.name} yeni belge olarak açıldı.${notice}`);
 }
 $('#belge-dosya').addEventListener('change', (e) => {
   if (e.target.files[0]) openFile(e.target.files[0]);

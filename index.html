@@ -17,7 +17,7 @@
     <input id="baslik" class="baslik" type="text" placeholder="Adsız belge" maxlength="120" aria-label="Belge başlığı" autocomplete="off">
     <nav class="dosya" aria-label="Belge">
       <button type="button" data-action="yeni" title="Yeni belge (öncekiler Belgeler listesinde kalır)">Yeni</button>
-      <button type="button" data-action="ac" title="HTML ya da metin dosyası aç">Aç</button>
+      <button type="button" data-action="ac" title="HTML, Markdown ya da metin dosyası aç">Aç</button>
       <button type="button" data-action="sablon" title="Şablon ekle">Şablonlar</button>
       <button type="button" data-action="gecmis" title="Sürüm geçmişi (Ctrl+S ile sürüm kaydet)">Geçmiş</button>
       <button type="button" data-action="html" title="HTML olarak indir">İndir</button>
@@ -109,7 +109,7 @@
   </footer>
 
   <input type="file" id="gorsel-dosya" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-  <input type="file" id="belge-dosya" accept=".html,.htm,.txt,.md,text/html,text/plain" hidden>
+  <input type="file" id="belge-dosya" accept=".html,.htm,.txt,.md,.markdown,text/html,text/plain,text/markdown" hidden>
 
   <!-- Bul ve değiştir (sayfayı kapatmayan pencere) -->
   <dialog id="bul" class="bul" aria-label="Bul ve değiştir">
@@ -192,7 +192,7 @@
   <dialog id="yardim" aria-labelledby="yardim-baslik">
     <form method="dialog" class="pencere">
       <h2 id="yardim-baslik">Defter</h2>
-      <p>Yazdığın her şey bu tarayıcıda kendiliğinden kaydedilir; hiçbir şey bir sunucuya gönderilmez. Başka bir cihaza taşımak için <b>İndir</b> ile HTML olarak al, <b>Aç</b> ile geri yükle. <b>.md</b> Markdown olarak indirir; renk ve hizalama gibi Markdown'da karşılığı olmayan biçimler atılır.</p>
+      <p>Yazdığın her şey bu tarayıcıda kendiliğinden kaydedilir; hiçbir şey bir sunucuya gönderilmez. Başka bir cihaza taşımak için <b>İndir</b> ile HTML olarak al, <b>Aç</b> ile geri yükle. <b>.md</b> Markdown olarak indirir; renk ve hizalama gibi Markdown'da karşılığı olmayan biçimler atılır. <b>Aç</b> Markdown dosyalarını da okur: CommonMark, GFM tabloları, üstü çizili ve görev listeleri; ilk 1. düzey başlık belgenin adı olur.</p>
       <table class="kisayol">
         <tbody>
           <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></td><td>Kalın, italik, altı çizili</td></tr>

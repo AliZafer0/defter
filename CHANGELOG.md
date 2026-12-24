@@ -6,6 +6,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ### Eklendi
 
+- Markdown içe aktarma: **Aç** `.md` dosyalarını okur (`src/markdown-oku.js`). CommonMark blokları ve satır içi kuralları (ayraç yığınıyla vurgu, kaynak bağlantıları, kod parçaları, kaçırma, HTML varlıkları), GFM tabloları (hizalamayla), üstü çizili, çıplak bağlantılar ve görev kutuları. Ön bilgideki `title:` ya da baştaki 1. düzey başlık belge adı olur. Dönüştürülen ya da atılan öğeler açılış bildiriminde sayılır.
 - Markdown olarak indirme (`.md` düğmesi, `src/markdown.js`). Başlıklar, paragraflar, kalın/eğik/üstü çizili (stilli `span` dahil), iç içe listeler, alıntı, dili korunan kod blokları, satır içi kod, bağlantı, görsel (gömülü), yatay çizgi ve GFM tabloları. Metindeki Markdown işaretleri kaçırılır. Altı çizili, işaretli, alt/üst simge ve birleşik hücreli tablolar HTML olarak kalır. Karşılığı olmayan biçimler (renk, yazı boyutu, hizalama, görsel hizası) atılır ve bildirimde sayılır.
 - Belge işlemleri: kenar çubuğunda her belgenin `⋯` menüsü (klavyeyle oklar, `Esc`). **Yeniden adlandır** satırın içinde (`F2`; `Enter` kaydeder, `Esc` vazgeçer); açık belgede başlık kutusu da değişir. **Çoğalt** içeriği kopyalayıp "(kopya)", "(kopya 2)"… adlı yeni belgeyi açar; sürüm geçmişi kopyalanmaz, görseller paylaşılır. **Sil** (`Del`) belgenin adını ve sürüm sayısını gösteren bir onay ister; açık belge silinirse en son değişen öteki açılır, yalnız o belgede kullanılan görseller toplanır. Salt okunur sekmede menü kapalıdır. Başlıklar tek satıra indirilir ve 200 karakterle sınırlanır (`cleanTitle`).
 - Depo katmanı `src/storage.js`. IndexedDB, `localStorage` ve bellek sürücüleri aynı sözleşmeyi uygular. Sırayla en iyisi seçilir; IndexedDB'de değerler JSON'a çevrilmeden (yapısal kopya) saklanır.
@@ -20,6 +21,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ### Düzeltildi
 
+- Kenar çubuğundaki belge işlem menüsü sayfa açılınca görünür kalıyordu (`display: grid` gizleme özniteliğini eziyordu).
 - İki sekme birbirinin yazdıklarını eziyordu (sorun listesindeki yüksek önemli madde).
 - Değişmeyen belge yine de yazılıyor ve "son değişiklik" saati ilerliyordu; artık içerik ve başlık aynıysa kayıt atlanır.
 - Görsel araç çubuğu, görsel seçili değilken de sayfanın altında görünüyordu.
