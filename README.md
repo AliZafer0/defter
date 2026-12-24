@@ -31,6 +31,7 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 - **Otomatik kayıt ve sürüm geçmişi:** her değişiklik bir saniye içinde kaydedilir. Beş dakikada bir kendiliğinden, `Ctrl+S` ile istediğin an sürüm alınır; son 30 sürüm önizlenip geri yüklenebilir.
 - **Görseller:** düğmeyle, sürükle-bırakla ya da yapıştırarak; büyük görseller 1600 piksele küçültülür, tıklayınca hizalama ve genişlik seçenekleri çıkar. Görseller belgeden ayrı saklanır: sürüm geçmişi şişmez, aynı görsel bir kez yer kaplar.
 - **Dosya:** HTML, Markdown ya da düz metin olarak indir; HTML, Markdown ya da metin dosyası aç; yazdır ya da PDF'e kaydet.
+- **Yedek:** **Tümünü yedekle** bütün belgeleri, sürüm geçmişlerini ve görselleri tek bir JSON dosyasına indirir. Tarayıcı verisini silmeden ya da cihaz değiştirmeden önce al.
 - **Koyu tema:** sistem ayarına uyar.
 
 ## Atölye
@@ -67,6 +68,7 @@ defter/
 │  ├─ images.js        görsel deposu: içerik özetiyle saklama, blob:/gorsel:/data: çevirisi, toplama
 │  ├─ markdown.js      HTML → Markdown (CommonMark + GFM tablo ve üstü çizili)
 │  ├─ markdown-oku.js  Markdown → HTML (CommonMark ayrıştırıcı, GFM uzantıları)
+│  ├─ yedek.js         bütün belgelerin tek dosyada yedeği: belgeler, sürümler, görseller (JSON)
 │  ├─ storage.js       depo katmanı: IndexedDB, localStorage, bellek; eski veriyi taşıma
 │  ├─ tabs.js          sekmeler arası tek yazar: Web Locks kilidi, BroadcastChannel haberleri, devralma
 │  └─ templates.js     şablonlar

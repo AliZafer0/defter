@@ -110,6 +110,9 @@ export function createImageStore(store, env = {}) {
   }
 
   return {
+    /** Kimliği bilinen görselin Blob'u (bellekte ya da depoda); bulunamazsa null. */
+    blob: (id) => read(id),
+
     /** Görseli saklar; kimliğini ve editörde kullanılacak adresi döner. Yazılamazsa reason ile döner. */
     async put(blob) {
       const id = await contentId(blob, cryptoApi);

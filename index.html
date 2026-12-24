@@ -84,6 +84,12 @@
       <label class="kenar-ara"><span class="gizli">Belgelerde ara</span><input id="belge-ara" type="search" placeholder="Başlıkta ara" autocomplete="off"></label>
       <ul id="belge-listesi" class="belge-listesi"></ul>
       <p id="belge-yok" class="belge-yok" hidden></p>
+      <div class="kenar-alt">
+        <button type="button" data-action="yedekle" class="kenar-yedek" title="Bütün belgeleri, sürümlerini ve görselleri tek dosyada indir">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+          Tümünü yedekle
+        </button>
+      </div>
     </aside>
     <div id="kenar-perde" class="kenar-perde" hidden></div>
     <main class="masa">
@@ -192,7 +198,7 @@
   <dialog id="yardim" aria-labelledby="yardim-baslik">
     <form method="dialog" class="pencere">
       <h2 id="yardim-baslik">Defter</h2>
-      <p>Yazdığın her şey bu tarayıcıda kendiliğinden kaydedilir; hiçbir şey bir sunucuya gönderilmez. Başka bir cihaza taşımak için <b>İndir</b> ile HTML olarak al, <b>Aç</b> ile geri yükle. <b>.md</b> Markdown olarak indirir; renk ve hizalama gibi Markdown'da karşılığı olmayan biçimler atılır. <b>Aç</b> Markdown dosyalarını da okur: CommonMark, GFM tabloları, üstü çizili ve görev listeleri; ilk 1. düzey başlık belgenin adı olur.</p>
+      <p>Yazdığın her şey bu tarayıcıda kendiliğinden kaydedilir; hiçbir şey bir sunucuya gönderilmez. Başka bir cihaza taşımak için <b>İndir</b> ile HTML olarak al, <b>Aç</b> ile geri yükle. <b>.md</b> Markdown olarak indirir; renk ve hizalama gibi Markdown'da karşılığı olmayan biçimler atılır. Belgeler listesinin altındaki <b>Tümünü yedekle</b> bütün belgeleri, sürüm geçmişlerini ve görselleri tek bir <code>.json</code> dosyasına indirir; tarayıcı verisini silmeden ya da cihaz değiştirmeden önce al. <b>Aç</b> Markdown dosyalarını da okur: CommonMark, GFM tabloları, üstü çizili ve görev listeleri; ilk 1. düzey başlık belgenin adı olur.</p>
       <table class="kisayol">
         <tbody>
           <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></td><td>Kalın, italik, altı çizili</td></tr>

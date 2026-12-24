@@ -12,6 +12,7 @@ import { openStore, createMemoryStore } from './storage.js';
 import { openLibrary, cleanTitle } from './documents.js';
 import { coordinateTabs } from './tabs.js';
 import { createImageStore } from './images.js';
+import { createBackup, backupText, backupName, formatSize } from './yedek.js';
 import { createSidebar } from './sidebar.js';
 import { toMarkdown } from './markdown.js';
 import { fromMarkdown } from './markdown-oku.js';
@@ -771,6 +772,26 @@ const actions = {
   yazdir() {
     refreshCode(true);
     print();
+  },
+  async yedekle() {
+    const btn = $('[data-action="yedekle"]');
+    if (btn.getAttribute('aria-busy') === 'true') return;
+    btn.setAttribute('aria-busy', 'true');
+    try {
+      refreshCode(true);
+      await saveNow(); // izleyici sekmede yazılmaz; editördeki hal yine de yedeğe girer
+      const backup = await createBackup(library, images, { current: { id: docId, title: titleInput.value, html: storedHTML() } });
+      const text = backupText(backup);
+      download(backupName(), 'application/json', text);
+      const { belge, surum, gorsel } = backup.ozet;
+      const eksik = backup.eksik.length ? ` ${backup.eksik.length} görsel depoda bulunamadı, yedekte yok.` : '';
+      say(`Yedek indirildi: ${belge} belge, ${surum} sürüm, ${gorsel} görsel (${formatSize(new Blob([text]).size)}).${eksik}`);
+    } catch (err) {
+      console.error(err);
+      say('Yedek alınamadı. HTML olarak tek tek indirmeyi dene.');
+    } finally {
+      btn.removeAttribute('aria-busy');
+    }
   },
   yardim: () => openDialog('yardim'),
   baglanti: linkDialog,
