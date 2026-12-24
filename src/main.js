@@ -16,6 +16,7 @@ import { createBackup, backupText, backupName, formatSize, readBackup, compareBa
 import { createSidebar } from './sidebar.js';
 import { toMarkdown } from './markdown.js';
 import { fromMarkdown } from './markdown-oku.js';
+import { IZGARA, SINIR, bosTablo, metindenTablo, hucreSirasi } from './tablo.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -418,7 +419,13 @@ editor.addEventListener('paste', (e) => {
   if (data.files.length) return void insertImages(data.files);
   const html = data.getData('text/html');
   const text = data.getData('text/plain');
-  if (closestIn(getSelection().anchorNode, 'pre') || !html) document.execCommand('insertText', false, text);
+  const node = getSelection().anchorNode;
+  // Sekmeli satırlar (Excel, uçbirim) ve Markdown tablo metni tablo olur; tabloyu kendisi taşıyan HTML olduğu gibi gelir.
+  if (!closestIn(node, 'pre, td, th') && !/<table[\s>]/i.test(html)) {
+    const tablo = metindenTablo(text);
+    if (tablo && tabloEkle(tablo)) return say('Tablo olarak yapıştırıldı. Düz metin istiyorsan Ctrl+Z ile geri al.');
+  }
+  if (closestIn(node, 'pre') || !html) document.execCommand('insertText', false, text);
   else document.execCommand('insertHTML', false, sanitize(html));
   changed();
   // Yapıştırılan gömülü görseller depoya alınır, editörde blob: adresiyle kalır.
@@ -472,15 +479,184 @@ function linkDialog() {
 }
 
 function tableDialog() {
+  $('#tablo-ust').checked = $('#tablo-secici-ust').checked;
   openDialog('tablo', (v) => {
     if (v !== 'ekle') return;
-    const rows = Math.min(30, Math.max(1, Number($('#tablo-satir').value) || 1));
-    const cols = Math.min(10, Math.max(1, Number($('#tablo-sutun').value) || 1));
-    const head = $('#tablo-ust').checked;
-    const cells = (tag) => `<tr>${`<${tag}><br></${tag}>`.repeat(cols)}</tr>`;
-    insertHTML(`<table>${head ? `<thead>${cells('th')}</thead>` : ''}<tbody>${cells('td').repeat(rows)}</tbody></table><p><br></p>`);
+    const rows = Math.min(SINIR.satir, Math.max(1, Number($('#tablo-satir').value) || 1));
+    const cols = Math.min(SINIR.sutun, Math.max(1, Number($('#tablo-sutun').value) || 1));
+    tabloEkle(bosTablo(rows, cols, $('#tablo-ust').checked));
   });
 }
+
+/**
+ * Tabloyu imlecin yerine ekler. Tablo başlığın, liste maddesinin, alıntının, kod bloğunun ya da başka bir
+ * tablonun içine girmez (geçersiz iç içe yapı olur): içinde bulunulan en dış bloğun ardına konur.
+ * Seçili metin silinmez, tablo seçimin sonuna gelir. İmleç ilk hücreye geçer. Ctrl+Z geri alır.
+ */
+function tabloEkle(html) {
+  if (readOnly()) return false;
+  restoreSelection();
+  const sel = getSelection();
+  const engel = closestIn(sel.anchorNode, 'table, pre, h1, h2, h3, h4, h5, h6, li, blockquote');
+  const r = document.createRange();
+  let yer = null;
+  // Tablonun ardındaki boş paragraf imlecin tablodan çıkabileceği yer içindir; ardında zaten paragraf
+  // olacaksa eklenmez. (Eklendikten sonra silmek tarayıcının geri al kaydını bozar.)
+  let ardindaParagraf = false;
+  if (engel) {
+    // İki blok arasına konan imleci tarayıcı en yakın metne (sonraki liste maddesine, ya da boş başlığın
+    // içine) kaydırır. Bu yüzden önce bloğun ardına gerçek bir boş paragraf konur, tablo onun yerine girer.
+    let kok = engel;
+    while (kok.parentNode !== editor) kok = kok.parentNode;
+    ardindaParagraf = kok.nextElementSibling?.tagName === 'P';
+    yer = document.createElement('p');
+    yer.innerHTML = '<br>';
+    kok.after(yer);
+    r.setStart(yer, 0);
+  } else {
+    r.setStart(sel.focusNode, sel.focusOffset);
+    if (!sel.isCollapsed) {
+      const g = sel.getRangeAt(0);
+      r.setStart(g.endContainer, g.endOffset);
+    }
+    // paragrafın ortasındaysak bölünen ikinci yarı tablonun ardında kalır
+    const blok = closestIn(r.startContainer, 'p, div');
+    if (blok && blok !== editor) {
+      const kalan = document.createRange();
+      kalan.setStart(r.startContainer, r.startOffset);
+      kalan.setEnd(blok, blok.childNodes.length);
+      ardindaParagraf = kalan.toString().length > 0 || blok.nextElementSibling?.tagName === 'P';
+    }
+  }
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+  const govde = ardindaParagraf ? html.replace(/<p><br><\/p>$/, '') : html;
+  document.execCommand('insertHTML', false, govde.replace('<table>', '<table data-yeni="">'));
+  const t = editor.querySelector('table[data-yeni]');
+  if (yer?.isConnected && !yer.textContent && yer.nextElementSibling === t) yer.remove();
+  if (t) {
+    t.removeAttribute('data-yeni');
+    hucreyeGit(t.querySelector('th, td'));
+  }
+  changed();
+  return true;
+}
+
+/** İmleci hücreye koyar; hücrede metin varsa içeriği seçer (yazınca yerine geçsin). */
+function hucreyeGit(h) {
+  if (!h) return;
+  const r = document.createRange();
+  if (h.textContent.trim()) r.selectNodeContents(h);
+  else {
+    r.setStart(h, 0);
+    r.collapse(true);
+  }
+  getSelection().removeAllRanges();
+  getSelection().addRange(r);
+  (h.scrollIntoViewIfNeeded || h.scrollIntoView).call(h, false);
+}
+
+// Izgara seçici: araç çubuğundaki ▦ düğmesinin altında, üstüne gelince ya da oklarla boyut seçilir.
+const secici = $('#tablo-secici');
+const izgara = $('#tablo-izgara');
+const seciciUst = $('#tablo-secici-ust');
+const tabloDugme = $('#tablo-dugme');
+izgara.innerHTML = Array.from({ length: IZGARA.satir * IZGARA.sutun }, (_, i) =>
+  `<span data-s="${Math.floor(i / IZGARA.sutun) + 1}" data-k="${(i % IZGARA.sutun) + 1}"></span>`).join('');
+izgara.style.setProperty('--sutun', IZGARA.sutun);
+const boyut = { s: 3, k: 3 };
+function boyutGoster() {
+  for (const c of izgara.children) c.classList.toggle('secili', c.dataset.s <= boyut.s && c.dataset.k <= boyut.k);
+  const metin = `${seciciUst.checked ? 'Başlık + ' : ''}${boyut.s} satır × ${boyut.k} sütun`;
+  $('#tablo-boyut').textContent = metin;
+  izgara.setAttribute('aria-valuetext', metin);
+}
+function seciciAc() {
+  if (readOnly()) return;
+  if (!secici.hidden) return seciciKapat();
+  const b = tabloDugme.getBoundingClientRect();
+  secici.hidden = false;
+  const w = secici.offsetWidth;
+  secici.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, b.left + scrollX))}px`;
+  secici.style.top = `${b.bottom + scrollY + 6}px`;
+  boyut.s = 3;
+  boyut.k = 3;
+  boyutGoster();
+  tabloDugme.setAttribute('aria-expanded', 'true');
+  izgara.focus();
+}
+function seciciKapat(editoreDon = true) {
+  if (secici.hidden) return;
+  secici.hidden = true;
+  tabloDugme.setAttribute('aria-expanded', 'false');
+  if (editoreDon) restoreSelection();
+}
+function seciciEkle() {
+  seciciKapat(false);
+  tabloEkle(bosTablo(boyut.s, boyut.k, seciciUst.checked));
+}
+izgara.addEventListener('pointermove', (e) => {
+  const c = e.target.closest('[data-s]');
+  if (!c || (+c.dataset.s === boyut.s && +c.dataset.k === boyut.k)) return;
+  boyut.s = +c.dataset.s;
+  boyut.k = +c.dataset.k;
+  boyutGoster();
+});
+izgara.addEventListener('click', (e) => e.target.closest('[data-s]') && seciciEkle());
+izgara.addEventListener('keydown', (e) => {
+  const d = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.key];
+  if (d) {
+    e.preventDefault();
+    boyut.s = Math.min(IZGARA.satir, Math.max(1, boyut.s + d[0]));
+    boyut.k = Math.min(IZGARA.sutun, Math.max(1, boyut.k + d[1]));
+    boyutGoster();
+  } else if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    seciciEkle();
+  }
+});
+seciciUst.addEventListener('change', boyutGoster);
+secici.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    seciciKapat();
+  }
+});
+$('#tablo-diger').addEventListener('click', () => {
+  seciciKapat(false);
+  $('#tablo-satir').value = boyut.s;
+  $('#tablo-sutun').value = boyut.k;
+  tableDialog();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!secici.hidden && !secici.contains(e.target) && !tabloDugme.contains(e.target)) seciciKapat(false);
+});
+
+// Tabloda Tab / Shift+Tab hücreler arasında gezer; son hücrede Tab tablodan çıkar.
+editor.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const node = getSelection().anchorNode;
+  const h = closestIn(node, 'td, th');
+  if (!h || closestIn(node, 'pre')) return;
+  e.preventDefault();
+  const hedef = hucreSirasi(h, e.shiftKey);
+  if (hedef) return hucreyeGit(hedef);
+  if (e.shiftKey) return;
+  const t = h.closest('table');
+  let sonraki = t.nextElementSibling;
+  if (!sonraki || sonraki.matches('table, pre, ul, ol')) {
+    sonraki = document.createElement('p');
+    sonraki.innerHTML = '<br>';
+    t.after(sonraki);
+    changed();
+  }
+  const r = document.createRange();
+  r.setStart(sonraki, 0);
+  r.collapse(true);
+  getSelection().removeAllRanges();
+  getSelection().addRange(r);
+});
 
 const templateGrid = $('#sablon-izgara');
 templateGrid.innerHTML = TEMPLATES.map(
@@ -909,7 +1085,7 @@ const actions = {
   yardim: () => openDialog('yardim'),
   baglanti: linkDialog,
   gorsel: () => $('#gorsel-dosya').click(),
-  tablo: tableDialog,
+  tablo: seciciAc,
   kod: codeFromSelection,
   bul: () => openFind(),
 };

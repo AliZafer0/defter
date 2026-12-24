@@ -408,3 +408,32 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
   .sayfa img.secili { outline: none; }
 }
 .arac button svg { display: block; margin: auto; }
+
+/* Tablo ızgara seçicisi */
+.tablo-secici {
+  position: absolute;
+  z-index: 30;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--cizgi);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+.tablo-secici[hidden] { display: none; }
+.tablo-secici .izgara {
+  display: grid;
+  grid-template-columns: repeat(var(--sutun, 10), 18px);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.tablo-secici .izgara:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }
+.tablo-secici .izgara span { width: 18px; height: 18px; border: 1px solid var(--cizgi); border-radius: 2px; background: var(--kagit, transparent); }
+.tablo-secici .izgara span.secili { background: color-mix(in srgb, var(--vurgu) 30%, transparent); border-color: var(--vurgu); }
+.tablo-secici .boyut { margin: 6px 0 4px; font-size: 0.85em; text-align: center; font-variant-numeric: tabular-nums; }
+.tablo-secici .secici-alt { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.85em; }
+.tablo-secici .secici-alt button { font-size: 1em; }
+@media (forced-colors: active) {
+  .tablo-secici .izgara span.secili { background: Highlight; }
+}

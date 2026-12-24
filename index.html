@@ -58,13 +58,23 @@
     <span class="ayrac" aria-hidden="true"></span>
     <button type="button" data-action="baglanti" title="Bağlantı (Ctrl+K)" aria-label="Bağlantı"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></button>
     <button type="button" data-action="gorsel" title="Görsel ekle (sürükle-bırak ve yapıştır da olur)" aria-label="Görsel ekle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></button>
-    <button type="button" data-action="tablo" title="Tablo ekle" aria-label="Tablo ekle">▦</button>
+    <button type="button" data-action="tablo" id="tablo-dugme" title="Tablo ekle" aria-label="Tablo ekle" aria-haspopup="dialog" aria-expanded="false" aria-controls="tablo-secici">▦</button>
     <button type="button" data-action="kod" title="Kod bloğu (seçili metinden)" aria-label="Kod bloğu">{ }</button>
     <button type="button" data-cmd="insertHorizontalRule" title="Yatay çizgi" aria-label="Yatay çizgi">―</button>
     <span class="ayrac" aria-hidden="true"></span>
     <button type="button" data-cmd="undo" title="Geri al (Ctrl+Z)" aria-label="Geri al">↶</button>
     <button type="button" data-cmd="redo" title="Yinele (Ctrl+Y)" aria-label="Yinele">↷</button>
     <button type="button" data-action="bul" title="Bul ve değiştir (Ctrl+F)" aria-label="Bul ve değiştir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+  </div>
+
+  <div class="tablo-secici" id="tablo-secici" role="dialog" aria-label="Tablo ekle" hidden>
+    <div class="izgara" id="tablo-izgara" tabindex="0" role="slider" aria-label="Tablo boyutu" aria-describedby="tablo-izgara-ipucu" aria-valuetext=""></div>
+    <p class="boyut" id="tablo-boyut" aria-hidden="true"></p>
+    <p class="gizli" id="tablo-izgara-ipucu">Ok tuşlarıyla satır ve sütun seç, Enter ile ekle, Esc ile kapat.</p>
+    <div class="secici-alt">
+      <label class="kutu"><input id="tablo-secici-ust" type="checkbox" checked> Başlık satırı</label>
+      <button type="button" id="tablo-diger">Başka boyut…</button>
+    </div>
   </div>
 
   <div class="sekme-uyari" id="sekme-uyari" hidden>
@@ -181,10 +191,10 @@
     <form method="dialog" class="pencere">
       <h2 id="tablo-baslik">Tablo</h2>
       <div class="iki">
-        <label>Satır <input id="tablo-satir" type="number" min="1" max="30" value="3"></label>
-        <label>Sütun <input id="tablo-sutun" type="number" min="1" max="10" value="3"></label>
+        <label>Satır <input id="tablo-satir" type="number" min="1" max="100" value="3"></label>
+        <label>Sütun <input id="tablo-sutun" type="number" min="1" max="20" value="3"></label>
       </div>
-      <label class="kutu"><input id="tablo-ust" type="checkbox" checked> Başlık satırı</label>
+      <label class="kutu"><input id="tablo-ust" type="checkbox" checked> Başlık satırı (satır sayısına ek)</label>
       <div class="dugmeler"><button value="iptal" formnovalidate>Vazgeç</button><button value="ekle" class="ana">Ekle</button></div>
     </form>
   </dialog>
@@ -227,9 +237,11 @@
           <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Sürüm kaydet</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Geri al, yinele</td></tr>
           <tr><td><kbd>Tab</kbd> (kod bloğunda)</td><td>İki boşluk</td></tr>
+          <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> (tabloda)</td><td>Sonraki, önceki hücre; son hücrede tablodan çıkar</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd> (kod bloğunda)</td><td>Bloktan çık</td></tr>
         </tbody>
       </table>
+      <p class="not">Excel'den kopyalanan hücreler, sekmeyle ayrılmış satırlar ve Markdown tablo metni yapıştırınca tablo olur. Tablo başlığa, listeye, alıntıya ya da başka bir tabloya girmez; içinde bulunduğun bloğun ardına eklenir.</p>
       <p class="not">Görselleri sürükleyip bırakabilir ya da yapıştırabilirsin; büyük görseller 1600 piksele küçültülür. Bir görsele tıklayınca hizalama ve boyut seçenekleri çıkar.</p>
       <div class="dugmeler"><button value="kapat" class="ana">Tamam</button></div>
     </form>

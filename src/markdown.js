@@ -210,7 +210,10 @@ function table(el, ctx) {
   const cols = Math.max(...rows.map((r) => r.cells.length));
   const cellText = (c) => {
     const sub = { ...ctx, cell: true };
-    return paragraph([...c.childNodes].map((x) => (isBlock(x) ? blocks(x, sub).join('<br>') : inline(x, sub))).join(''))
+    // hücrenin sonundaki tek <br> görünmez: editörün boş hücreye koyduğu yer tutucudur
+    const kids = [...c.childNodes];
+    if (kids.length && tag(kids.at(-1)) === 'BR') kids.pop();
+    return paragraph(kids.map((x) => (isBlock(x) ? blocks(x, sub).join('<br>') : inline(x, sub))).join(''))
       .replace(/\n/g, ' ')
       .replace(/\|/g, '\\|');
   };
