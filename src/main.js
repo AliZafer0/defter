@@ -5,7 +5,7 @@
 
 import { sanitize } from './sanitize.js';
 import { highlight, escapeHtml } from './highlight.js';
-import { buildPattern, matchesIn, textNodes } from './find.js';
+import { applyEdits, buildPattern, expandReplacement, runMatches, textRuns } from './find.js';
 import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
 import { openStore, createMemoryStore } from './storage.js';
@@ -559,16 +559,19 @@ function findPattern() {
     regex: $('#bul-ifade').checked,
   });
 }
+// Bir eşleşme birkaç metin düğümüne yayılabilir ("ka<b>lem</b>"): aralık ilk parçadan son parçaya uzanır.
 const hitRange = (h) => {
   const r = document.createRange();
-  r.setStart(h.node, h.start);
-  r.setEnd(h.node, h.end);
+  const a = h.parts[0], b = h.parts.at(-1);
+  r.setStart(a.node, a.start);
+  r.setEnd(b.node, b.end);
   return r;
 };
+const hitAlive = (h) => h.parts.every((p) => p.node.isConnected && p.end <= p.node.data.length);
 function computeHits(keepIndex = false) {
   const p = findPattern();
   find.hits = [];
-  if (p) for (const node of textNodes(editor)) for (const m of matchesIn(node.data, p)) find.hits.push({ node, ...m });
+  if (p) for (const run of textRuns(editor)) find.hits.push(...runMatches(run, p));
   find.cur = find.hits.length ? (keepIndex ? Math.min(Math.max(find.cur, 0), find.hits.length - 1) : -1) : -1;
   paintHits();
 }
@@ -592,7 +595,7 @@ function step(dir) {
   if (!find.hits.length) return;
   find.cur = (find.cur + dir + find.hits.length) % find.hits.length;
   const h = find.hits[find.cur];
-  h.node.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  h.parts[0].node.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   if (!hasHighlights) {
     const sel = getSelection();
     sel.removeAllRanges();
@@ -604,12 +607,15 @@ function replaceOne() {
   if (readOnly()) return;
   if (find.cur < 0) return step(1);
   const h = find.hits[find.cur];
-  if (!h || !h.node.isConnected) return computeHits();
+  if (!h || !hitAlive(h)) return computeHits();
   editor.focus({ preventScroll: true });
   const sel = getSelection();
   sel.removeAllRanges();
   sel.addRange(hitRange(h));
-  document.execCommand('insertText', false, $('#bul-yeni').value);
+  // tarayıcının kendi yazma komutu: Ctrl+Z ile geri alınabilir; yeni metin eşleşmenin başındaki biçimi alır
+  const yeni = expandReplacement($('#bul-yeni').value, h.match, $('#bul-ifade').checked);
+  if (yeni) document.execCommand('insertText', false, yeni);
+  else document.execCommand('delete');
   changed();
   computeHits(true);
   $('#bul-yeni').focus();
@@ -620,15 +626,44 @@ function replaceAll() {
   const p = findPattern();
   if (!p) return;
   const replacement = $('#bul-yeni').value;
+  const regex = $('#bul-ifade').checked;
   snapshot('tümünü değiştirmeden önce');
   let n = 0;
-  for (const node of textNodes(editor)) {
-    const next = node.data.replace(p, () => (n++, replacement));
-    if (next !== node.data) node.data = next;
+  for (const run of textRuns(editor)) {
+    const hits = runMatches(run, p);
+    if (!hits.length) continue;
+    n += hits.length;
+    const edits = hits.map((h) => ({ start: h.match.start, end: h.match.end, yeni: expandReplacement(replacement, h.match, regex) }));
+    const yeni = applyEdits(run.map((node) => node.data), edits);
+    run.forEach((node, i) => {
+      if (node.data !== yeni[i]) node.data = yeni[i];
+    });
   }
+  if (n) pruneEmptyInline(editor);
   changed();
   computeHits();
   say(n ? `${n} yer değiştirildi. Önceki hali geçmişte duruyor.` : 'Eşleşme yok.');
+}
+/** Değiştirmeden sonra içi boşalan biçim öğelerini (<b></b>, <i></i>…) ve boş metin düğümlerini kaldırır. */
+function pruneEmptyInline(root) {
+  const SATIR_ICI = 'b, strong, i, em, u, s, del, mark, code, span, a, sub, sup';
+  for (const t of [...textNodesOf(root)]) if (!t.data) t.remove();
+  let degisti = true;
+  while (degisti) {
+    degisti = false;
+    for (const el of root.querySelectorAll(SATIR_ICI)) {
+      if (!el.textContent && !el.querySelector('img, br')) {
+        el.remove();
+        degisti = true;
+      }
+    }
+  }
+}
+function textNodesOf(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const out = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n);
+  return out;
 }
 function openFind(focusReplace = false) {
   const sel = getSelection();
