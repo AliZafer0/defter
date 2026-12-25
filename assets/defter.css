@@ -420,8 +420,80 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
   .bul { inset: auto 8px 8px 8px; width: auto; }
 }
 
+/* Ana hat */
+.anahat { display: none; }
+.anahat-acik .calisma { grid-template-columns: minmax(0, 1fr) 248px; }
+.kenar-acik.anahat-acik .calisma { grid-template-columns: 264px minmax(0, 1fr) 248px; }
+.anahat-acik .anahat {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 45px;
+  align-self: start;
+  height: calc(100vh - 45px - 34px);
+  padding: 14px 10px 10px 12px;
+  border-left: 1px solid var(--cizgi);
+  background: var(--panel);
+}
+.anahat h2 { margin: 0; font: 600 12px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--soluk); }
+.anahat .sayi { margin-left: 4px; font-weight: 500; letter-spacing: 0; }
+.anahat-kapat { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--soluk); cursor: pointer; }
+.anahat-kapat:hover { background: var(--vurgu-acik); color: var(--murekkep); }
+.anahat-liste { list-style: none; margin: 4px 0 0; padding: 0; overflow: auto; flex: 1; }
+.anahat-liste [role='treeitem'] {
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px;
+  padding: 5px 8px 5px calc(4px + var(--d, 0) * 14px);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.anahat-liste [role='treeitem']:hover { background: var(--vurgu-acik); }
+.anahat-liste [role='treeitem']:focus-visible { outline: 2px solid var(--vurgu); outline-offset: -2px; }
+.anahat-liste [aria-current='location'] { background: var(--kagit); box-shadow: inset 3px 0 0 var(--vurgu), 0 1px 2px rgba(60, 40, 20, 0.08); }
+.anahat-liste [aria-level='1'] { font: 600 15px/1.35 var(--serif); }
+.anahat-liste .ok { color: var(--soluk); font-size: 11px; text-align: center; transition: rotate 120ms; }
+.anahat-liste [aria-expanded='true'] > .ok { rotate: 90deg; }
+.anahat-liste .no { color: var(--soluk); font-size: 12px; font-variant-numeric: tabular-nums; }
+.anahat-liste .ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anahat-liste .ad.bos { color: var(--soluk); font-style: italic; }
+.anahat-bos { margin: 12px 4px; font-size: 14px; color: var(--soluk); }
+.anahat-alt { display: flex; gap: 6px; border-top: 1px solid var(--cizgi); margin-top: 8px; padding-top: 8px; }
+.anahat-alt button { flex: 1; min-height: 32px; border: 1px solid var(--cizgi); border-radius: 7px; background: var(--kagit); cursor: pointer; font-size: 13px; }
+.anahat-alt button:hover:not(:disabled) { border-color: var(--vurgu); color: var(--vurgu); }
+.anahat-alt button:disabled { opacity: 0.45; cursor: default; }
+.sayfa :is(h1, h2, h3, h4) { scroll-margin-top: 64px; }
+.anahat-isik { position: absolute; pointer-events: none; border-radius: 6px; opacity: 0; }
+.anahat-isik.yan { animation: anahat-isik 1.2s ease-out; }
+@keyframes anahat-isik { from { opacity: 1; background: color-mix(in srgb, var(--vurgu) 18%, transparent); } }
+@media (max-width: 1100px) {
+  .kenar-acik.anahat-acik .calisma { grid-template-columns: 220px minmax(0, 1fr) 220px; }
+}
+@media (max-width: 720px) {
+  .anahat-acik .calisma, .kenar-acik.anahat-acik .calisma { grid-template-columns: 1fr; }
+  .anahat-acik .anahat {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 30;
+    width: min(300px, 86vw);
+    height: auto;
+    align-self: stretch;
+    box-shadow: var(--golge);
+    animation: anahat-gir 180ms ease-out;
+  }
+  .anahat-acik .anahat-perde { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(20, 14, 8, 0.35); }
+}
+@keyframes anahat-gir { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .anahat-acik .anahat, .anahat-isik.yan { animation: none; }
+  .anahat-liste .ok { transition: none; }
+}
+
 @media print {
-  .ust, .arac, .alt, .gorsel-bar, .tablo-bar, dialog, .kenar, .kenar-perde { display: none !important; }
+  .ust, .arac, .alt, .gorsel-bar, .tablo-bar, dialog, .kenar, .kenar-perde, .anahat { display: none !important; }
   .calisma { display: block; }
   body { display: block; background: #fff; }
   .masa { padding: 0; overflow: visible; }
@@ -458,4 +530,5 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
 .tablo-secici .secici-alt button { font-size: 1em; }
 @media (forced-colors: active) {
   .tablo-secici .izgara span.secili { background: Highlight; }
+  .anahat-liste [aria-current='location'] { outline: 2px solid Highlight; outline-offset: -2px; }
 }

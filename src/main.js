@@ -20,6 +20,7 @@ import {
   IZGARA, SINIR, bosTablo, metindenTablo, hucreSirasi,
   duzle, sutunHizasi, satirEkle, sutunEkle, satirSil, sutunSil, satirTasi, sutunTasi, hizala, baslikDegistir, modeldenHtml,
 } from './tablo.js';
+import { anaHat, gorunur, etkinBaslik, blokBasligi, bolumTasi, baslikMetni, imza } from './anahat.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -186,6 +187,7 @@ function saveNow(force = false) {
 function updateCount() {
   const { words, chars } = stats(editor.innerText || '');
   countEl.textContent = `${words.toLocaleString('tr-TR')} sözcük · ${chars.toLocaleString('tr-TR')} karakter`;
+  anaHatPlanla();
 }
 
 // ---------- Seçim ----------
@@ -890,6 +892,319 @@ $('#surum-yukle').addEventListener('click', async () => {
   say(`${formatTime(snap.at)} sürümüne dönüldü. Önceki hali geçmişte duruyor.`);
 });
 
+// ---------- Ana hat ----------
+// Editörün üst düzey h1–h4 blokları ağaç olarak listelenir. Tıklayınca başlığa gidilir; okurken etkin başlık
+// işaretlenir; bölüm (başlık + altındaki her şey) kardeşiyle yer değiştirebilir, tek Ctrl+Z ile geri alınır.
+const anaHatPanel = $('#anahat');
+const anaHatListe = $('#anahat-liste');
+const anaHatDugme = $('#anahat-dugme');
+const anaHatDar = matchMedia('(max-width: 720px)');
+const ANAHAT_TERCIH = 'defter:anahat';
+const azHareket = matchMedia('(prefers-reduced-motion: reduce)');
+const BASLIK = /^H[1-4]$/;
+let anaHatBasliklar = [];   // editördeki başlık öğeleri, belge sırasıyla
+let anaHatAgaci = [];       // anaHat() sonucu
+let anaHatImza = null;
+let anaHatKapali = new Set(); // katlanmış başlıklar (başlık öğesi)
+let anaHatEtkin = -1;
+let anaHatSecili = -1;      // taşıma düğmelerinin etkilediği başlık (hat dizini)
+let anaHatZaman = 0;
+
+const anaHatAcik = () => document.body.classList.contains('anahat-acik');
+function anaHatAc(acik, hatirla = true) {
+  document.body.classList.toggle('anahat-acik', acik);
+  anaHatDugme.setAttribute('aria-expanded', String(acik));
+  $('#anahat-perde').hidden = !acik;
+  if (hatirla && !anaHatDar.matches) {
+    try { localStorage.setItem(ANAHAT_TERCIH, acik ? '1' : '0'); } catch { /* özel kip */ }
+  }
+  if (acik) anaHatGuncelle(true);
+}
+function anaHatTercihi() {
+  try { return localStorage.getItem(ANAHAT_TERCIH) === '1'; } catch { return false; }
+}
+
+/** Değişiklikten sonra (yazarken) ana hattı biraz bekleyip yeniler. */
+function anaHatPlanla() {
+  clearTimeout(anaHatZaman);
+  anaHatZaman = setTimeout(() => anaHatGuncelle(), 150);
+}
+
+function anaHatGuncelle(zorla = false) {
+  anaHatBasliklar = [...editor.children].filter((el) => BASLIK.test(el.tagName));
+  const liste = anaHatBasliklar.map((el) => ({ seviye: +el.tagName[1], metin: el.textContent }));
+  const yeni = imza(liste);
+  if (!zorla && yeni === anaHatImza && anaHatAgaci.length === anaHatBasliklar.length) {
+    anaHatEtkinBul();
+    return;
+  }
+  anaHatImza = yeni;
+  anaHatAgaci = anaHat(liste);
+  // silinen başlıkların katlama kaydı atılır
+  anaHatKapali = new Set([...anaHatKapali].filter((el) => el.isConnected && anaHatBasliklar.includes(el)));
+  $('#anahat-sayi').textContent = anaHatAgaci.length ? String(anaHatAgaci.length) : '';
+  $('#anahat-bos').hidden = anaHatAgaci.length > 0;
+  if (anaHatAcik()) anaHatCiz();
+  anaHatEtkinBul();
+}
+
+function anaHatCiz() {
+  const odakta = anaHatListe.contains(document.activeElement) ? +document.activeElement.dataset.k : null;
+  const kapali = new Set([...anaHatKapali].map((el) => anaHatBasliklar.indexOf(el)));
+  const ogeler = gorunur(anaHatAgaci, kapali).map((h) => {
+    const li = document.createElement('li');
+    li.setAttribute('role', 'treeitem');
+    li.setAttribute('aria-level', String(h.derinlik + 1));
+    li.dataset.k = String(h.i);
+    li.tabIndex = -1;
+    li.style.setProperty('--d', String(h.derinlik));
+    if (h.cocuk) li.setAttribute('aria-expanded', String(!kapali.has(h.i)));
+    const ok = document.createElement('span');
+    ok.className = 'ok';
+    ok.setAttribute('aria-hidden', 'true');
+    ok.textContent = h.cocuk ? '▸' : '';
+    const no = document.createElement('span');
+    no.className = 'no';
+    no.textContent = h.numara;
+    no.setAttribute('aria-hidden', 'true');
+    const ad = document.createElement('span');
+    ad.className = h.metin ? 'ad' : 'ad bos';
+    ad.textContent = h.metin || '(boş başlık)';
+    li.title = h.metin;
+    li.append(ok, no, ad);
+    return li;
+  });
+  anaHatListe.replaceChildren(...ogeler);
+  anaHatIsaretle();
+  const hedef = (odakta != null && anaHatListe.querySelector(`[data-k="${odakta}"]`)) || null;
+  if (hedef) {
+    hedef.tabIndex = 0;
+    hedef.focus({ preventScroll: true });
+  } else (anaHatListe.querySelector('[aria-current]') || anaHatListe.firstElementChild)?.setAttribute('tabindex', '0');
+}
+
+/** Etkin başlık: imleç editördeyse onun bölümü, değilse ekranın üstündeki okuma çizgisini geçen son başlık. */
+function anaHatEtkinBul() {
+  let k = -1;
+  const sel = getSelection();
+  if (document.activeElement === editor && sel.rangeCount && inEditor(sel.anchorNode)) {
+    let blok = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+    while (blok && blok.parentElement !== editor) blok = blok.parentElement;
+    const bloklar = [...editor.children];
+    const i = bloklar.indexOf(blok);
+    if (i >= 0) k = blokBasligi(anaHatBasliklar.map((el) => bloklar.indexOf(el)), i);
+  } else if (anaHatBasliklar.length) {
+    k = etkinBaslik(anaHatBasliklar.map((el) => el.getBoundingClientRect().top), 45 + 80);
+  }
+  if (k === anaHatEtkin && anaHatSecili >= 0) return;
+  anaHatEtkin = k;
+  anaHatSecili = k;
+  if (anaHatAcik()) anaHatIsaretle();
+}
+
+function anaHatIsaretle() {
+  // görünmeyen (katlanmış) bir başlık etkinse en yakın görünen atası işaretlenir
+  let k = anaHatEtkin;
+  while (k >= 0 && !anaHatListe.querySelector(`[data-k="${k}"]`)) k = anaHatAgaci[k].ust;
+  for (const li of anaHatListe.children) {
+    if (+li.dataset.k === k) li.setAttribute('aria-current', 'location');
+    else li.removeAttribute('aria-current');
+  }
+  const cur = anaHatListe.querySelector('[aria-current]');
+  if (cur && !anaHatListe.contains(document.activeElement)) cur.scrollIntoView({ block: 'nearest' });
+  const bloklar = anaHatBloklari();
+  for (const b of anaHatPanel.querySelectorAll('[data-tasi]')) {
+    const el = anaHatBasliklar[anaHatSecili];
+    b.disabled = role !== 'yazar' || !el || !bolumTasi(bloklar, [...editor.children].indexOf(el), +b.dataset.tasi);
+  }
+}
+
+const anaHatBloklari = () => [...editor.children].map((el) => (BASLIK.test(el.tagName) ? +el.tagName[1] : 0));
+
+/** Başlığa gider: kaydırır, imleci başlığın sonuna koyar, kısa bir vurgu yakar. */
+function anaHatGit(k, odak = true) {
+  const el = anaHatBasliklar[k];
+  if (!el?.isConnected) return;
+  el.scrollIntoView({ block: 'start', behavior: azHareket.matches ? 'auto' : 'smooth' });
+  if (odak) {
+    editor.focus({ preventScroll: true });
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(false);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  // vurgu editörün dışında, kâğıdın üstünde bir katmandır: belgeye iz bırakmaz
+  const kagit = $('#kagit');
+  const isik = $('#anahat-isik') || kagit.appendChild(Object.assign(document.createElement('div'), { id: 'anahat-isik', className: 'anahat-isik' }));
+  const kr = kagit.getBoundingClientRect();
+  const er = el.getBoundingClientRect();
+  Object.assign(isik.style, { top: `${er.top - kr.top - 4}px`, left: `${er.left - kr.left - 8}px`, width: `${er.width + 16}px`, height: `${er.height + 8}px` });
+  isik.setAttribute('aria-hidden', 'true');
+  isik.classList.remove('yan');
+  void isik.offsetWidth; // animasyon yeniden başlasın
+  isik.classList.add('yan');
+  anaHatEtkin = anaHatSecili = k;
+  anaHatIsaretle();
+}
+
+/** Bölümü kardeşiyle yer değiştirir; tek geri al adımı. */
+function anaHatTasi(k, yon) {
+  if (readOnly()) return false;
+  const el = anaHatBasliklar[k];
+  if (!el?.isConnected) return false;
+  const bloklar = [...editor.children];
+  const t = bolumTasi(anaHatBloklari(), bloklar.indexOf(el), yon);
+  if (!t) {
+    say(yon < 0 ? 'Bu bölüm en üstte: üst başlığının dışına çıkmaz.' : 'Bu bölüm en altta: üst başlığının dışına çıkmaz.');
+    return false;
+  }
+  const html = ([a, b]) => bloklar.slice(a, b).map((x) => x.outerHTML).join('');
+  // bloklar DOM'dan okunup yeniden yazılır; tablo işlemlerindeki gibi önce süzgeçten geçer
+  const isaretle = (s) => s.replace(/^<h([1-4])/, '<h$1 data-anahat-yeni=""');
+  const ilk = sanitize(html(t.ilk));
+  const ikinci = sanitize(html(t.ikinci));
+  const yeni = sanitize(html([0, t.ilk[0]])) + (yon > 0 ? ikinci + isaretle(ilk) : isaretle(ikinci) + ilk) + sanitize(html([t.ikinci[1], bloklar.length]));
+  // Birden çok bloğu kapsayan aralıkta insertHTML sınırdaki blokları birleştirir (paragraf + başlık).
+  // Bütün içerik seçilip yeni sıra tek parça yazılınca sınır kalmaz; geri al yine tek adımdır.
+  const kaydirma = document.scrollingElement.scrollTop;
+  editor.focus({ preventScroll: true });
+  const r = document.createRange();
+  r.selectNodeContents(editor);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  document.execCommand('insertHTML', false, yeni);
+  document.scrollingElement.scrollTop = kaydirma;
+  const tasinan = editor.querySelector('[data-anahat-yeni]');
+  tasinan?.removeAttribute('data-anahat-yeni');
+  refreshCode(true);
+  changed();
+  anaHatGuncelle(true);
+  const yeniK = anaHatBasliklar.indexOf(tasinan);
+  if (yeniK >= 0) {
+    if (anaHatKapali.has(el)) { anaHatKapali.delete(el); anaHatKapali.add(tasinan); }
+    anaHatSecili = anaHatEtkin = yeniK;
+    tasinan.scrollIntoView({ block: 'nearest', behavior: azHareket.matches ? 'auto' : 'smooth' });
+    anaHatCiz();
+  }
+  say(`“${baslikMetni(tasinan?.textContent) || 'Boş başlık'}” bölümü ${yon < 0 ? 'yukarı' : 'aşağı'} taşındı. Ctrl+Z ile geri alınır.`);
+  return yeniK;
+}
+
+function anaHatKatla(k, kapat) {
+  const el = anaHatBasliklar[k];
+  if (!el || !anaHatAgaci[k]?.cocuk) return;
+  if (kapat) anaHatKapali.add(el);
+  else anaHatKapali.delete(el);
+  anaHatCiz();
+}
+
+anaHatDugme.addEventListener('click', () => anaHatAc(!anaHatAcik()));
+$('#anahat-kapat').addEventListener('click', () => {
+  anaHatAc(false);
+  anaHatDugme.focus();
+});
+$('#anahat-perde').addEventListener('click', () => anaHatAc(false));
+anaHatListe.addEventListener('click', (e) => {
+  const li = e.target.closest('[role="treeitem"]');
+  if (!li) return;
+  const k = +li.dataset.k;
+  if (e.target.closest('.ok') && anaHatAgaci[k].cocuk) {
+    anaHatKatla(k, li.getAttribute('aria-expanded') === 'true');
+    return;
+  }
+  anaHatGit(k);
+  if (anaHatDar.matches) anaHatAc(false);
+});
+anaHatListe.addEventListener('keydown', (e) => {
+  const li = e.target.closest('[role="treeitem"]');
+  if (!li) return;
+  const ogeler = [...anaHatListe.children];
+  const i = ogeler.indexOf(li);
+  const k = +li.dataset.k;
+  const git = (hedef) => {
+    if (!hedef) return;
+    li.tabIndex = -1;
+    hedef.tabIndex = 0;
+    hedef.focus();
+    anaHatSecili = +hedef.dataset.k;
+    anaHatIsaretle();
+  };
+  if (e.altKey && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    const yeniK = anaHatTasi(k, e.key === 'ArrowUp' ? -1 : 1);
+    if (yeniK !== false && yeniK >= 0) git(anaHatListe.querySelector(`[data-k="${yeniK}"]`));
+    return;
+  }
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const acik = li.getAttribute('aria-expanded');
+  switch (e.key) {
+    case 'ArrowDown': git(ogeler[i + 1]); break;
+    case 'ArrowUp': git(ogeler[i - 1]); break;
+    case 'Home': git(ogeler[0]); break;
+    case 'End': git(ogeler.at(-1)); break;
+    case 'ArrowRight':
+      if (acik === 'false') anaHatKatla(k, false);
+      else if (acik === 'true') git(ogeler[i + 1]);
+      break;
+    case 'ArrowLeft':
+      if (acik === 'true') anaHatKatla(k, true);
+      else git(anaHatListe.querySelector(`[data-k="${anaHatAgaci[k].ust}"]`));
+      break;
+    case 'Enter':
+    case ' ':
+      anaHatGit(k);
+      if (anaHatDar.matches) anaHatAc(false);
+      break;
+    case 'Escape':
+      if (anaHatDar.matches) anaHatAc(false);
+      editor.focus();
+      break;
+    default:
+      return;
+  }
+  e.preventDefault();
+});
+anaHatListe.addEventListener('focusin', (e) => {
+  const li = e.target.closest('[role="treeitem"]');
+  if (li) {
+    anaHatSecili = +li.dataset.k;
+    anaHatIsaretle();
+  }
+});
+for (const b of anaHatPanel.querySelectorAll('[data-tasi]')) {
+  b.addEventListener('mousedown', (e) => e.preventDefault());
+  b.addEventListener('click', () => {
+    if (anaHatSecili >= 0) anaHatTasi(anaHatSecili, +b.dataset.tasi);
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault();
+    anaHatAc(!anaHatAcik());
+    if (anaHatAcik()) (anaHatListe.querySelector('[tabindex="0"]') || anaHatListe.firstElementChild)?.focus();
+    else if (anaHatPanel.contains(document.activeElement)) editor.focus();
+  } else if (e.key === 'Escape' && anaHatAcik() && anaHatDar.matches && !anaHatListe.contains(e.target)) {
+    anaHatAc(false);
+    anaHatDugme.focus();
+  }
+});
+let anaHatKare = 0;
+const anaHatKaydir = () => {
+  if (anaHatKare || !anaHatAcik()) return;
+  anaHatKare = requestAnimationFrame(() => {
+    anaHatKare = 0;
+    if (document.activeElement !== editor) anaHatEtkinBul();
+  });
+};
+addEventListener('scroll', anaHatKaydir, { passive: true });
+document.addEventListener('selectionchange', () => {
+  if (anaHatAcik() && document.activeElement === editor) anaHatEtkinBul();
+});
+anaHatDar.addEventListener('change', () => anaHatAc(!anaHatDar.matches && anaHatTercihi(), false));
+
 // ---------- Bul ve değiştir ----------
 const find = { hits: [], cur: -1 };
 const findDialog = $('#bul');
@@ -1513,6 +1828,7 @@ else if (library.store !== store) say('Belgeler açılamadı: yazdıkların bu s
 else if (libError) say('Belge dizini yazılamadı. İndir ile yedek al.');
 refreshCode(true);
 updateCount();
+anaHatAc(!anaHatDar.matches && anaHatTercihi(), false);
 
 // Eski sürümler görselleri gömülü (data:) taşıyorsa bir kez depoya alınır; geçmiş birkaç kat küçülür.
 if (role === 'yazar' && history.some((s) => s.html.includes('src="data:image/'))) {
