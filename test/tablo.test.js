@@ -142,6 +142,11 @@ test('taşıma: başlık yerinde kalır, kenarda taşınmaz', () => {
   assert.equal(sutunTasi(ornek(), 0, -1), null);
 });
 
+test('HTML: bilinmeyen hiza değeri style özniteliğine yazılmaz', () => {
+  const kotu = { baslik: false, satirlar: [[h('a', 'left" onmouseover="alert(1)')]] };
+  assert.equal(modeldenHtml(kotu), '<table><tbody><tr><td>a</td></tr></tbody></table>');
+});
+
 test('hizalama ve başlık satırı', () => {
   const m = hizala(ornek(), 0, 'right').model;
   assert.deepEqual(m.satirlar.map((s) => s[0].hiza), ['right', 'right', 'right']);

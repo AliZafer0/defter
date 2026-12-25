@@ -4,6 +4,10 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ## [Yayımlanmadı]
 
+### Güvenlik
+
+- Tablo düzenleme: yeniden yazılan tablo HTML'i `sanitize()`'dan geçer; hiza değeri yalnız `left`, `center`, `right`, `justify` olabilir.
+
 ### Eklendi
 
 - Tablo düzenleme: imleç hücredeyken tablonun üstünde çubuk çıkar. Üste/alta satır, sola/sağa sütun ekleme; satır ve sütun silme; satırı yukarı/aşağı, sütunu sola/sağa taşıma; sütun hizalama (sol, orta, sağ); başlık satırını açıp kapatma; tabloyu silme. `Ctrl+Enter` alta satır, `Ctrl+Shift+Enter` sağa sütun, `Alt+F10` çubuğa geçiş (oklar, `Esc`). Her işlem tek `Ctrl+Z` ile geri alınır (tablo modele okunur, saf işlevle değişir, tek `insertHTML` ile yerine konur: `duzle`, `satirEkle`, `sutunEkle`, `satirSil`, `sutunSil`, `satirTasi`, `sutunTasi`, `hizala`, `baslikDegistir`, `modeldenHtml`). Yeni satır sütunların hizasını alır; başlığın üstüne satır eklenmez; birleşik hücreli tabloda işlemler kapalıdır.

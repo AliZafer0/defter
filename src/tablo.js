@@ -219,7 +219,9 @@ export function baslikDegistir(m) {
 
 /** Modelden tablo HTML'i (editörün ürettiği biçimde). */
 export function modeldenHtml(m) {
-  const hucreHtml = (tag, h) => `<${tag}${h.hiza ? ` style="text-align: ${h.hiza}"` : ''}>${h.ic || '<br>'}</${tag}>`;
+  // hiza yalnız bilinen değerlerden biri olabilir (style özniteliğine kaçırılmadan yazılır)
+  const hiza = (h) => (['left', 'center', 'right', 'justify'].includes(h.hiza) ? h.hiza : '');
+  const hucreHtml = (tag, h) => `<${tag}${hiza(h) ? ` style="text-align: ${hiza(h)}"` : ''}>${h.ic || '<br>'}</${tag}>`;
   const tr = (s, tag) => `<tr>${s.map((h) => hucreHtml(tag, h)).join('')}</tr>`;
   const [ilk, ...kalan] = m.satirlar;
   const govde = m.baslik ? kalan : m.satirlar;

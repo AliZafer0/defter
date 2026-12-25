@@ -733,7 +733,10 @@ function tabloIslem(ad) {
     document.execCommand('delete');
     aktifHucre = null;
   } else {
-    document.execCommand('insertHTML', false, modeldenHtml(sonuc.model).replace('<table>', '<table data-yeni="">'));
+    // hücre içerikleri DOM'dan okunup yeniden yazılır: yeniden ayrıştırmada başka yapıya dönüşebilecek (mXSS) ya da
+    // başka yoldan girmiş içerik kalmasın diye yapıştırmadaki süzgeçten geçer
+    const temiz = sanitize(modeldenHtml(sonuc.model));
+    document.execCommand('insertHTML', false, temiz.replace('<table>', '<table data-yeni="">'));
     const y = editor.querySelector('table[data-yeni]');
     if (y) {
       y.removeAttribute('data-yeni');
