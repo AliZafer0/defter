@@ -243,6 +243,33 @@ button, input, select { font: inherit; color: inherit; }
   border-top: 1px solid var(--cizgi);
 }
 
+.sayac {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 8px;
+  margin: -2px -8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.sayac:hover { border-color: var(--cizgi); color: var(--murekkep); }
+.hedef-cubuk { width: 56px; height: 4px; border-radius: 2px; background: var(--cizgi); overflow: hidden; }
+.hedef-cubuk > span { display: block; height: 100%; width: 0; background: var(--vurgu); transition: width .3s ease; }
+.hedef-cubuk.tamam > span { background: #2f8a4f; }
+@media (prefers-reduced-motion: reduce) { .hedef-cubuk > span { transition: none; } }
+@media (forced-colors: active) { .hedef-cubuk { border: 1px solid CanvasText; } .hedef-cubuk > span { background: Highlight; } }
+@media print { .sayac { display: none; } }
+.sayim-tablo { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0; font-variant-numeric: tabular-nums; }
+.sayim-tablo dt { color: var(--soluk); }
+.sayim-tablo dd { margin: 0; text-align: right; font-weight: 600; }
+#hedef-ilerleme { width: 100%; accent-color: var(--vurgu); }
+
 /* Pencereler */
 dialog {
   border: 1px solid var(--cizgi);

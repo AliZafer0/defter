@@ -165,7 +165,7 @@
   </div>
 
   <footer class="alt">
-    <span id="sayac">0 sözcük</span>
+    <button type="button" id="sayac" class="sayac" aria-haspopup="dialog" aria-controls="sayim" title="Sayım ve yazma hedefi (Ctrl+Shift+L)"><span id="sayac-metin">0 sözcük</span><span class="hedef-cubuk" hidden><span></span></span></button>
     <span id="durum" role="status" aria-live="polite">Hazır</span>
   </footer>
 
@@ -265,6 +265,20 @@
     </form>
   </dialog>
 
+  <dialog id="sayim" aria-labelledby="sayim-baslik">
+    <form method="dialog" class="pencere">
+      <h2 id="sayim-baslik">Sayım</h2>
+      <dl class="sayim-tablo" id="sayim-tablo"></dl>
+      <p class="not" id="sayim-secili" hidden></p>
+      <label>Yazma hedefi (sözcük)
+        <input id="hedef-girdi" type="text" inputmode="numeric" autocomplete="off" placeholder="Örneğin 1.500" aria-describedby="hedef-not">
+      </label>
+      <progress id="hedef-ilerleme" max="1" value="0" hidden aria-label="Hedefe ilerleme"></progress>
+      <p class="not" id="hedef-not">Hedef yalnız bu belge içindir ve bu tarayıcıda saklanır. Boş bırakırsan hedef kapanır. Okuma süresi dakikada 200, sesli okuma 130 sözcükle hesaplanır.</p>
+      <div class="dugmeler"><button value="kapat" class="ana">Tamam</button></div>
+    </form>
+  </dialog>
+
   <dialog id="yardim" aria-labelledby="yardim-baslik">
     <form method="dialog" class="pencere">
       <h2 id="yardim-baslik">Defter</h2>
@@ -278,6 +292,7 @@
           <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> (ana hatta)</td><td>Başlıklar arasında gez, alt başlıkları katla, aç; <kbd>Enter</kbd> başlığa git</td></tr>
           <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> (ana hatta)</td><td>Bölümü alt başlıklarıyla birlikte yukarı, aşağı taşı</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Bul ve değiştir</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td><td>Sayım ve yazma hedefi (seçim varsa seçili kısmı da sayar)</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Sürüm kaydet</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Geri al, yinele</td></tr>
           <tr><td><kbd>Tab</kbd> (kod bloğunda)</td><td>İki boşluk</td></tr>

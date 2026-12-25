@@ -10,6 +10,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ### Eklendi
 
+- Sayım ve yazma hedefi: alt çubukta sözcük, okuma süresi ve seçili sözcükler; ayrıntı penceresinde karakter, boşluksuz karakter, cümle, paragraf, sesli okuma süresi ve bu oturumdaki değişim (`Ctrl+Shift+L`). Belge başına sözcük hedefi, alt çubukta ilerleme çizgisi ve hedefe ulaşınca bildirim (`src/sayim.js`, 6 test).
 - Belge ana hattı: sağ panelde başlıklardan numaralı ağaç (`Ctrl+Shift+O`; telefonda çekmece). Tıklayınca başlığa gider; okunan ya da yazılan bölüm işaretlenir; alt başlıklar katlanır. Panel ağaç (tree) rolüyle oklarla gezilir: `←`/`→` katlar, açar; `Enter` başlığa götürür. Bölüm alt başlıklarıyla birlikte **Yukarı**/**Aşağı** ya da `Alt+Shift+↑`/`↓` ile kardeşiyle yer değiştirir, üst başlığın dışına çıkmaz, tek `Ctrl+Z` ile geri alınır (`src/anahat.js`: `anaHat`, `gorunur`, `etkinBaslik`, `blokBasligi`, `bolum`, `bolumTasi`). Açık/kapalı tercihi hatırlanır; yazdırırken gizlenir.
 - Tablo düzenleme: imleç hücredeyken tablonun üstünde çubuk çıkar. Üste/alta satır, sola/sağa sütun ekleme; satır ve sütun silme; satırı yukarı/aşağı, sütunu sola/sağa taşıma; sütun hizalama (sol, orta, sağ); başlık satırını açıp kapatma; tabloyu silme. `Ctrl+Enter` alta satır, `Ctrl+Shift+Enter` sağa sütun, `Alt+F10` çubuğa geçiş (oklar, `Esc`). Her işlem tek `Ctrl+Z` ile geri alınır (tablo modele okunur, saf işlevle değişir, tek `insertHTML` ile yerine konur: `duzle`, `satirEkle`, `sutunEkle`, `satirSil`, `sutunSil`, `satirTasi`, `sutunTasi`, `hizala`, `baslikDegistir`, `modeldenHtml`). Yeni satır sütunların hizasını alır; başlığın üstüne satır eklenmez; birleşik hücreli tabloda işlemler kapalıdır.
 - Tablo ekleme: ▦ düğmesi ızgara seçici açar (fare ya da oklar, `Enter`; başlık satırı; **Başka boyut…** ile 100×20'ye kadar). Tablo başlık, liste, alıntı, kod bloğu ve tablo içine girmez, bloğun ardına eklenir; paragraf ortasında paragrafı böler. İmleç ilk hücreye geçer, `Ctrl+Z` tek adımda geri alır. Tabloda `Tab`/`Shift+Tab` hücreler arasında gezer, son hücrede `Tab` tablodan çıkar. Sekmeyle ayrılmış metin (Excel, tırnaklı hücreler dahil) ve Markdown tablo metni yapıştırınca tablo olur (`src/tablo.js`).
@@ -42,6 +43,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ### Değişti
 
+- Sözcük sayımı boşluğa göre değil harf ve rakama göre yapılır: tek başına duran `—`, `…`, `•` artık sözcük sayılmaz. Sürüm geçmişindeki sayı da aynı kurala uyar. Sayım her tuşta değil karede bir yapılır.
 - **Yeni** ve dosyadan **Aç** artık açık belgenin yerine yazmaz, yeni bir belge açar; açık belge zaten boşsa ikinci boş belge açılmaz.
 - Karşılama metni yalnız ilk açılışta gösterilir.
 - Depo dolunca atılan sürümlerin sayısı artık durum satırında bildiriliyor. Kota dışındaki yazma hatalarında sürüm atılmıyor.

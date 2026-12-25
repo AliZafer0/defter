@@ -6,7 +6,7 @@
 import { sanitize } from './sanitize.js';
 import { highlight, escapeHtml } from './highlight.js';
 import { applyEdits, buildPattern, expandReplacement, runMatches, textRuns } from './find.js';
-import { addSnapshot, removeSnapshot, stats, formatTime } from './history.js';
+import { addSnapshot, removeSnapshot, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
 import { openStore, createMemoryStore } from './storage.js';
 import { openLibrary, cleanTitle } from './documents.js';
@@ -21,12 +21,13 @@ import {
   duzle, sutunHizasi, satirEkle, sutunEkle, satirSil, sutunSil, satirTasi, sutunTasi, hizala, baslikDegistir, modeldenHtml,
 } from './tablo.js';
 import { anaHat, gorunur, etkinBaslik, blokBasligi, bolumTasi, baslikMetni, imza } from './anahat.js';
+import { say as sayim, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
 const titleInput = $('#baslik');
 const statusEl = $('#durum');
-const countEl = $('#sayac');
+const countEl = $('#sayac-metin');
 
 const MAX_IMAGE = 1600;
 
@@ -179,16 +180,123 @@ function saveNow(force = false) {
     tabs?.announceSave(at);
     sidebar?.render();
     scheduleCollect();
-    if (role === 'yazar') say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}`);
+    if (role === 'yazar') say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}${hedefMesaji ? ` · ${hedefMesaji}` : ''}`);
+    hedefMesaji = '';
     return true;
   });
 }
 
+// ---------- Sayım ve yazma hedefi ----------
+const HEDEF_ANAHTARI = 'defter:hedef';
+const sayimPencere = $('#sayim');
+const hedefGirdi = $('#hedef-girdi');
+const hedefCubuk = $('#sayac .hedef-cubuk');
+let sonSayim = sayim('');
+let sayimKare = 0;
+let hedefMesaji = '';
+let hedefeUlasti = null;          // { id, tamam }: hedef geçişini yalnız yazarken bir kez duyur
+const oturumBasi = new Map();     // belge → bu sayfa açıldığında kaç sözcüktü
+
+function hedefler() {
+  try { return hedefleriOku(localStorage.getItem(HEDEF_ANAHTARI)); } catch { return {}; }
+}
+const hedef = () => hedefler()[docId] || 0;
+function hedefKaydet(deger) {
+  const yeni = hedefYaz(hedefler(), docId, deger, new Set(library.docs.map((d) => d.id)));
+  try { localStorage.setItem(HEDEF_ANAHTARI, JSON.stringify(yeni)); } catch { /* özel kip: bu oturumda da tutulmaz */ }
+  hedefeUlasti = null;
+  sayimGoster();
+}
+
+/** Editördeki seçimin sözcük sayısı; seçim yoksa ya da editörde değilse null. */
+function seciliSozcuk() {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed || !inEditor(sel.anchorNode) || !inEditor(sel.focusNode)) return null;
+  return sozcukSay(sel.toString());
+}
+
+function sayimGoster() {
+  const h = hedef();
+  const secili = seciliSozcuk();
+  countEl.textContent = ozet(sonSayim, h, secili);
+  const d = hedefDurumu(sonSayim.sozcuk, h);
+  hedefCubuk.hidden = !d;
+  if (d) {
+    hedefCubuk.firstElementChild.style.width = `${d.oran * 100}%`;
+    hedefCubuk.classList.toggle('tamam', d.tamam);
+    // "Kaydediliyor…" ardından gelen kayıt mesajı bunu ezmesin: mesaj kayıtla birlikte söylenir.
+    if (hedefeUlasti?.id === docId && d.tamam && !hedefeUlasti.tamam) hedefMesaji = `Hedefe ulaştın: ${sayi(sonSayim.sozcuk)} sözcük.`;
+    hedefeUlasti = { id: docId, tamam: d.tamam };
+  }
+  if (sayimPencere.open) sayimPenceresiDoldur(secili);
+}
+
+function sayimPenceresiDoldur(secili = seciliSozcuk()) {
+  const s = sonSayim;
+  const bas = oturumBasi.get(docId) ?? s.sozcuk;
+  const fark = s.sozcuk - bas;
+  const satirlar = [
+    ['Sözcük', sayi(s.sozcuk)],
+    ['Karakter', sayi(s.karakter)],
+    ['Boşluksuz karakter', sayi(s.bosluksuz)],
+    ['Cümle', sayi(s.cumle)],
+    ['Paragraf', sayi(s.paragraf)],
+    ['Okuma süresi', sureMetni(sure(s.sozcuk))],
+    ['Sesli okuma', sureMetni(sure(s.sozcuk, KONUSMA_HIZI))],
+    ['Bu oturumda', `${fark > 0 ? '+' : fark < 0 ? '−' : ''}${sayi(Math.abs(fark))} sözcük`],
+  ];
+  const dl = $('#sayim-tablo');
+  dl.replaceChildren(...satirlar.flatMap(([ad, deger]) => {
+    const dt = document.createElement('dt');
+    const dd = document.createElement('dd');
+    dt.textContent = ad;
+    dd.textContent = deger;
+    return [dt, dd];
+  }));
+  const seciliEl = $('#sayim-secili');
+  seciliEl.hidden = secili == null;
+  if (secili != null) seciliEl.textContent = `Seçili kısım: ${sayi(secili)} sözcük.`;
+  const d = hedefDurumu(s.sozcuk, hedef());
+  const ilerleme = $('#hedef-ilerleme');
+  ilerleme.hidden = !d;
+  if (d) {
+    ilerleme.value = d.oran;
+    ilerleme.textContent = `%${d.yuzde}`;
+    ilerleme.setAttribute('aria-valuetext', d.tamam ? 'Hedefe ulaşıldı' : `%${d.yuzde}, ${sayi(d.kalan)} sözcük kaldı`);
+  }
+}
+
+function sayimPenceresiAc() {
+  const h = hedef();
+  hedefGirdi.value = h ? sayi(h) : '';
+  sayimPenceresiDoldur();
+  sayimPencere.showModal();
+}
+
+/** Sayımı bir sonraki karede yapar: her tuşta innerText okumak büyük belgede pahalı. */
 function updateCount() {
-  const { words, chars } = stats(editor.innerText || '');
-  countEl.textContent = `${words.toLocaleString('tr-TR')} sözcük · ${chars.toLocaleString('tr-TR')} karakter`;
+  if (sayimKare) return;
+  sayimKare = requestAnimationFrame(() => {
+    sayimKare = 0;
+    sonSayim = sayim(editor.innerText || '');
+    if (!oturumBasi.has(docId)) oturumBasi.set(docId, sonSayim.sozcuk);
+    sayimGoster();
+  });
   anaHatPlanla();
 }
+
+$('#sayac').addEventListener('click', sayimPenceresiAc);
+hedefGirdi.addEventListener('input', () => hedefKaydet(hedefGirdi.value));
+hedefGirdi.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); sayimPencere.close(); }
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') {
+    e.preventDefault();
+    if (sayimPencere.open) sayimPencere.close();
+    else if (!document.querySelector('dialog[open]')) sayimPenceresiAc();
+  }
+});
 
 // ---------- Seçim ----------
 let savedRange = null;
@@ -200,7 +308,19 @@ document.addEventListener('selectionchange', () => {
     savedRange = sel.getRangeAt(0).cloneRange();
     reflectState();
   }
+  seciliPlanla();
 });
+let seciliZaman = 0;
+let seciliVardi = false;
+/** Seçim değişince alt çubuk seçili sözcükleri gösterir; sürüklerken her olayda değil, kısa aralıkla. */
+function seciliPlanla() {
+  clearTimeout(seciliZaman);
+  seciliZaman = setTimeout(() => {
+    const var_ = seciliSozcuk() != null;
+    if (var_ || seciliVardi) sayimGoster();
+    seciliVardi = var_;
+  }, 120);
+}
 
 /** Editöre odaklanıp son seçimi geri yükler (pencerelerden komut verirken). */
 function restoreSelection() {
@@ -850,7 +970,7 @@ function renderHistory() {
   }
   list.innerHTML = history
     .map((s) => {
-      const { words } = stats(new DOMParser().parseFromString(s.html, 'text/html').body.textContent || '');
+      const words = sozcukSay(new DOMParser().parseFromString(s.html, 'text/html').body.textContent || '');
       return `<li><button type="button" data-surum="${s.id}" aria-pressed="${s.id === previewId}">
         <b>${formatTime(s.at)}</b><span>${escapeHtml(s.title || 'Adsız belge')} · ${words} sözcük${s.label ? ` · ${escapeHtml(s.label)}` : s.auto ? '' : ' · elle'}</span>
       </button><button type="button" class="sil" data-sil="${s.id}" title="Bu sürümü sil" aria-label="Sürümü sil">✕</button></li>`;
