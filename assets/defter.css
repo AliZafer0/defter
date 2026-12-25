@@ -559,3 +559,42 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
   .tablo-secici .izgara span.secili { background: Highlight; }
   .anahat-liste [aria-current='location'] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+/* ---------- Odak modu ---------- */
+body.odak .ust, body.odak .arac, body.odak .kenar, body.odak .anahat, body.odak .kenar-perde { display: none !important; }
+body.odak .calisma { grid-template-columns: 1fr !important; }
+body.odak .masa { padding-top: 10vh; }
+body.odak .kagit { max-width: 760px; box-shadow: none; background: transparent; }
+body.odak .sayfa { padding-bottom: 55vh; }
+body.odak .alt { background: transparent; border-top-color: transparent; opacity: 0.55; transition: opacity 0.3s; }
+body.odak .alt:hover, body.odak .alt:focus-within { opacity: 1; }
+body.odak #sayfa > * { transition: opacity 0.25s ease; }
+.odak-cubuk {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 10px;
+  transform: translateX(-50%);
+  border: 1px solid var(--cizgi);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: var(--golge);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.odak-cubuk.gorunur, .odak-cubuk:focus-within { opacity: 1; pointer-events: auto; }
+.odak-cubuk label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.odak-cubuk input { accent-color: var(--vurgu); }
+.odak-cubuk button { min-height: 32px; padding: 4px 10px; border: 1px solid var(--cizgi); border-radius: 7px; background: var(--kagit); cursor: pointer; }
+.odak-cubuk button[aria-pressed='true'] { background: var(--vurgu-acik); color: var(--vurgu); }
+#odak-dugme[aria-pressed='true'] { background: var(--vurgu-acik); color: var(--vurgu); }
+@media (prefers-reduced-motion: reduce) { body.odak #sayfa > *, .odak-cubuk, body.odak .alt { transition: none; } }
+@media (forced-colors: active) { body.odak.odak-soluk #sayfa > * { opacity: 1 !important; } }
+@media print { .odak-cubuk { display: none !important; } body.odak .sayfa { padding-bottom: 0; } }

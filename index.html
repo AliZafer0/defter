@@ -26,6 +26,7 @@
       <button type="button" data-action="yazdir" title="Yazdır ya da PDF'e kaydet">Yazdır</button>
       <button type="button" data-action="yardim" title="Kısayollar ve yardım" aria-label="Yardım">?</button>
     </nav>
+    <button type="button" id="odak-dugme" class="kenar-dugme" aria-pressed="false" title="Odak modu (Ctrl+Shift+F)" aria-label="Odak modu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="2.5"/></svg></button>
     <button type="button" id="anahat-dugme" class="kenar-dugme" aria-controls="anahat" aria-expanded="false" title="Ana hat (Ctrl+Shift+O)" aria-label="Ana hat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M8 12h12M12 18h8"/></svg></button>
   </header>
 
@@ -164,6 +165,14 @@
     <div id="anahat-perde" class="kenar-perde anahat-perde" hidden></div>
   </div>
 
+  <div id="odak-cubuk" class="odak-cubuk" role="toolbar" aria-label="Odak modu" hidden>
+    <label><input type="checkbox" id="odak-soluk"> Paragraf vurgusu</label>
+    <label><input type="checkbox" id="odak-daktilo"> Daktilo kaydırma</label>
+    <button type="button" id="odak-tam" aria-pressed="false">Tam ekran</button>
+    <button type="button" id="odak-cik">Odaktan çık <kbd>Esc</kbd></button>
+  </div>
+  <style id="odak-kural"></style>
+
   <footer class="alt">
     <button type="button" id="sayac" class="sayac" aria-haspopup="dialog" aria-controls="sayim" title="Sayım ve yazma hedefi (Ctrl+Shift+L)"><span id="sayac-metin">0 sözcük</span><span class="hedef-cubuk" hidden><span></span></span></button>
     <span id="durum" role="status" aria-live="polite">Hazır</span>
@@ -292,6 +301,7 @@
           <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> (ana hatta)</td><td>Başlıklar arasında gez, alt başlıkları katla, aç; <kbd>Enter</kbd> başlığa git</td></tr>
           <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> (ana hatta)</td><td>Bölümü alt başlıklarıyla birlikte yukarı, aşağı taşı</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Bul ve değiştir</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></td><td>Odak modu: araçlar gizlenir, yazdığın paragraf öne çıkar, satır ekranın ortasında kalır; <kbd>Esc</kbd> çıkar</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td><td>Sayım ve yazma hedefi (seçim varsa seçili kısmı da sayar)</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Sürüm kaydet</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Geri al, yinele</td></tr>

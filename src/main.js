@@ -21,6 +21,7 @@ import {
   duzle, sutunHizasi, satirEkle, sutunEkle, satirSil, sutunSil, satirTasi, sutunTasi, hizala, baslikDegistir, modeldenHtml,
 } from './tablo.js';
 import { anaHat, gorunur, etkinBaslik, blokBasligi, bolumTasi, baslikMetni, imza } from './anahat.js';
+import { tercihOku, daktiloKaydir, blokSirasi, solukKurali } from './odak.js';
 import { say as sayim, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -1706,7 +1707,7 @@ document.addEventListener('keydown', (e) => {
     const saving = saveNow();
     const added = snapshot('elle');
     saving.then((ok) => ok && say(added ? `Sürüm kaydedildi · ${formatTime(Date.now())}` : 'Kaydedildi; değişiklik yok.'));
-  } else if (key === 'f') {
+  } else if (key === 'f' && !e.shiftKey) { // Ctrl+Shift+F odak modu
     e.preventDefault();
     openFind();
   } else if (key === 'h') {
@@ -1916,6 +1917,118 @@ tabs = coordinateTabs(store.kind === 'memory' ? { locks: null, Channel: null } :
 });
 await tabs.start();
 addEventListener('pagehide', () => tabs.close());
+
+// ---------- Odak modu ----------
+// Araçlar gizlenir; yazılan paragraf öne çıkar (ötekiler soluk), imleç satırı ekranın üçte biri dolayında kalır.
+// Soluklaştırma belgeye sınıf eklemez: yalnız #odak-kural'a bir nth-child kuralı yazılır, belgeye iz kalmaz.
+const ODAK_TERCIH = 'defter:odak';
+const odakDugme = $('#odak-dugme');
+const odakCubuk = $('#odak-cubuk');
+const odakKural = $('#odak-kural');
+let odakTercih = (() => {
+  try { return tercihOku(localStorage.getItem(ODAK_TERCIH)); } catch { return tercihOku(null); }
+})();
+let odakSira = -1;
+let odakCubukZaman = 0;
+const odakta = () => document.body.classList.contains('odak');
+
+function odakTercihYaz() {
+  try { localStorage.setItem(ODAK_TERCIH, JSON.stringify(odakTercih)); } catch { /* özel kip */ }
+}
+
+function odakAc(ac) {
+  if (ac === odakta()) return;
+  document.body.classList.toggle('odak', ac);
+  document.body.classList.toggle('odak-soluk', ac && odakTercih.soluk);
+  odakDugme.setAttribute('aria-pressed', String(ac));
+  odakCubuk.hidden = !ac;
+  $('#odak-soluk').checked = odakTercih.soluk;
+  $('#odak-daktilo').checked = odakTercih.daktilo;
+  odakSira = -1;
+  odakKural.textContent = '';
+  if (ac) {
+    odakCubukGoster();
+    restoreSelection();
+    odakIzle();
+    odakKaydir(true);
+    say('Odak modu: araçlar gizlendi. Biçimlendirme kısayolları çalışır; Esc ile çık.');
+  } else {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    say('Odak modundan çıkıldı.');
+  }
+}
+
+/** İmlecin bloğunu bulup soluklaştırma kuralını günceller (yalnız blok değişince yazar). */
+function odakIzle() {
+  if (!odakta() || !odakTercih.soluk) return;
+  const sel = getSelection();
+  const sira = sel.rangeCount && inEditor(sel.focusNode) ? blokSirasi(sel.focusNode, editor) : -1;
+  if (sira === odakSira) return;
+  odakSira = sira;
+  odakKural.textContent = solukKurali(sira);
+}
+
+/** Daktilo kaydırması: imleç satırını hedef çizgiye getirir. */
+function odakKaydir(hemen = false) {
+  if (!odakta() || !odakTercih.daktilo) return;
+  const sel = getSelection();
+  if (!sel.rangeCount || !inEditor(sel.focusNode)) return;
+  const r = sel.getRangeAt(0).cloneRange();
+  r.collapse(false);
+  let kutu = r.getClientRects()[0];
+  if (!kutu) {
+    // Boş satırda aralığın kutusu olmaz: bloğun kendisine bak.
+    const el = sel.focusNode.nodeType === 1 ? sel.focusNode : sel.focusNode.parentElement;
+    kutu = el?.getBoundingClientRect();
+  }
+  if (!kutu) return;
+  const dy = daktiloKaydir(kutu.top, innerHeight);
+  if (dy) scrollBy({ top: dy, behavior: hemen || azHareket.matches ? 'auto' : 'smooth' });
+}
+
+function odakCubukGoster() {
+  odakCubuk.classList.add('gorunur');
+  clearTimeout(odakCubukZaman);
+  odakCubukZaman = setTimeout(() => {
+    if (!odakCubuk.matches(':hover, :focus-within')) odakCubuk.classList.remove('gorunur');
+  }, 2500);
+}
+
+odakDugme.addEventListener('click', () => odakAc(!odakta()));
+$('#odak-cik').addEventListener('click', () => { odakAc(false); odakDugme.focus(); });
+$('#odak-soluk').addEventListener('change', (e) => {
+  odakTercih = { ...odakTercih, soluk: e.target.checked };
+  odakTercihYaz();
+  document.body.classList.toggle('odak-soluk', odakta() && odakTercih.soluk);
+  odakSira = -1;
+  odakKural.textContent = '';
+  odakIzle();
+});
+$('#odak-daktilo').addEventListener('change', (e) => {
+  odakTercih = { ...odakTercih, daktilo: e.target.checked };
+  odakTercihYaz();
+});
+$('#odak-tam').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  else document.documentElement.requestFullscreen?.().catch(() => say('Tam ekran açılamadı: tarayıcı izin vermedi.'));
+});
+document.addEventListener('fullscreenchange', () => $('#odak-tam').setAttribute('aria-pressed', String(!!document.fullscreenElement)));
+document.addEventListener('selectionchange', () => odakta() && odakIzle());
+editor.addEventListener('input', () => odakta() && requestAnimationFrame(() => odakKaydir()));
+editor.addEventListener('keyup', (e) => {
+  if (odakta() && /^(Arrow(Up|Down)|Page(Up|Down)|Enter|Backspace|Delete)$/.test(e.key)) odakKaydir();
+});
+document.addEventListener('mousemove', (e) => {
+  if (odakta() && e.clientY < 70) odakCubukGoster();
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    odakAc(!odakta());
+  } else if (e.key === 'Escape' && odakta() && !e.defaultPrevented && !document.querySelector('dialog[open]') && $('#tablo-secici').hidden) {
+    odakAc(false);
+  }
+});
 
 // ---------- Başlangıç ----------
 sidebar = createSidebar({
