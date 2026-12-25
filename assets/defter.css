@@ -291,7 +291,7 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
 .geri-kipler label.kutu:has(input:checked) { border-color: var(--vurgu); background: var(--vurgu-acik); }
 .geri-kipler input { margin-top: 3px; }
 #geri-uyari { color: #a3261b; }
-.pencere input[type='text'], .pencere input[type='number'], .bul input[type='search'], .bul input[type='text'] {
+.pencere input[type='text'], .pencere input[type='number'], .pencere input[type='search'], .bul input[type='search'], .bul input[type='text'] {
   border: 1px solid var(--cizgi);
   border-radius: 8px;
   padding: 7px 10px;
@@ -305,8 +305,24 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
 .dugmeler button:disabled { opacity: 0.45; cursor: default; }
 .not { margin: 0; font-size: 13px; color: var(--soluk); }
 .hata { margin: 0; color: #b42318; font-size: 13px; }
-.kisayol { border-collapse: collapse; font-size: 14px; }
-.kisayol td { padding: 4px 10px 4px 0; vertical-align: top; }
+.ic-baglanti { padding: 0 !important; border: 0 !important; background: none !important; color: var(--vurgu); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
+.kisayol-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.kisayol-ust h2 { margin: 0; }
+.kisayol-ust input { flex: 1 1 220px; max-width: 320px; }
+.kisayol-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px 28px; align-items: start; max-height: min(62vh, 640px); overflow: auto; padding-right: 4px; }
+.kisayol-liste section { margin: 0; }
+.kisayol-liste h3 { margin: 0 0 6px; font: 600 12px/1.3 var(--sans, system-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soluk); }
+.kisayol-liste dl { margin: 0; display: grid; gap: 2px; }
+.kisayol-oge { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--cizgi); font-size: 14px; }
+.kisayol-oge dt { white-space: nowrap; }
+.kisayol-oge dd { margin: 0; }
+.kisayol-oge .baglam { color: var(--soluk); font-size: 12px; }
+.kisayol-oge .ya { color: var(--soluk); padding: 0 3px; }
+.kisayol-bos { color: var(--soluk); }
+@media (max-width: 520px) {
+  .kisayol-oge { grid-template-columns: 1fr; gap: 2px; }
+  .kisayol-oge dt { white-space: normal; }
+}
 
 .sablon-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .sablon {

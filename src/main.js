@@ -22,6 +22,7 @@ import {
 } from './tablo.js';
 import { anaHat, gorunur, etkinBaslik, blokBasligi, bolumTasi, baslikMetni, imza } from './anahat.js';
 import { tercihOku, daktiloKaydir, blokSirasi, solukKurali } from './odak.js';
+import { kisayolAra, birlesimMetni, tusAdi, macMi, yardimTusuMu } from './kisayollar.js';
 import { say as sayim, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -1686,6 +1687,7 @@ const actions = {
     }
   },
   yardim: () => openDialog('yardim'),
+  kisayollar: () => kisayolAc(),
   baglanti: linkDialog,
   gorsel: () => $('#gorsel-dosya').click(),
   tablo: seciciAc,
@@ -1717,6 +1719,56 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     linkDialog();
   }
+});
+
+// ---------- Klavye kısayolları penceresi ----------
+const MAC = macMi();
+const kisayolPencere = $('#kisayollar');
+const kisayolArama = $('#kisayol-ara');
+const kisayolListe = $('#kisayol-liste');
+if (MAC) for (const k of document.querySelectorAll('kbd[data-mod]')) k.textContent = tusAdi('Mod', true);
+
+function kisayolCiz() {
+  const gruplar = kisayolAra(kisayolArama.value, MAC);
+  const kbd = (dizi) => dizi.map((t) => `<kbd>${escapeHtml(tusAdi(t, MAC))}</kbd>`).join(MAC ? '' : '+');
+  let n = 0;
+  kisayolListe.innerHTML = gruplar.map((g) => `<section><h3>${escapeHtml(g.ad)}</h3><dl>${g.ogeler.map((o) => {
+    n++;
+    const tuslar = o.tus.map(kbd).join('<span class="ya">/</span>');
+    const ad = o.tus.map((d) => birlesimMetni(d, MAC)).join(' ya da ');
+    return `<div class="kisayol-oge"><dt aria-label="${escapeHtml(ad)}">${tuslar}</dt><dd>${escapeHtml(o.is)}${o.baglam ? ` <span class="baglam">(${escapeHtml(o.baglam)})</span>` : ''}</dd></div>`;
+  }).join('')}</dl></section>`).join('') || '<p class="kisayol-bos">Bu aramaya uyan kısayol yok.</p>';
+  $('#kisayol-sayi').textContent = kisayolArama.value.trim() ? `${n} kısayol bulundu.` : `${n} kısayol. ${MAC ? '⌘ Command, ⇧ Shift, ⌥ Option.' : ''}`.trim();
+}
+
+function kisayolAc() {
+  const yardim = $('#yardim');
+  if (yardim.open) yardim.close();
+  kisayolArama.value = '';
+  kisayolCiz();
+  kisayolPencere.showModal();
+  kisayolArama.focus();
+}
+kisayolArama.addEventListener('input', kisayolCiz);
+kisayolArama.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') e.preventDefault(); // form yöntemi "dialog": Enter pencereyi kapatmasın
+});
+kisayolPencere.addEventListener('cancel', (e) => {
+  // Esc önce aramayı temizler, ikinci Esc kapatır
+  if (kisayolArama.value) {
+    e.preventDefault();
+    kisayolArama.value = '';
+    kisayolCiz();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  const yaziAlaninda = !!(t.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]') || t.isContentEditable);
+  if (!yardimTusuMu(e, yaziAlaninda)) return;
+  if (kisayolPencere.open) { e.preventDefault(); kisayolPencere.close(); return; }
+  if (document.querySelector('dialog[open]:not(#yardim):not(#bul)')) return; // başka bir pencere açıkken araya girme
+  e.preventDefault();
+  kisayolAc();
 });
 
 addEventListener('beforeunload', () => saveNow());
