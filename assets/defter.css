@@ -3,9 +3,9 @@
   --masa: #ece6db;
   --kagit: #fffdf8;
   --murekkep: #2b2219;
-  --soluk: #7a6a58;
+  --soluk: #716150;
   --cizgi: #ddd2c1;
-  --vurgu: #b3541e;
+  --vurgu: #a04a18;
   --vurgu-acik: #f6e4d6;
   --panel: #f7f2ea;
   --kod-zemin: #2b2520;
@@ -157,7 +157,7 @@ button, input, select { font: inherit; color: inherit; }
 .sayfa pre code { font: inherit; }
 .tok-k { color: #f0a868; }
 .tok-s { color: #b5d48a; }
-.tok-c { color: #8f8579; font-style: italic; }
+.tok-c { color: #a39a8d; font-style: italic; }
 .tok-n { color: #e7c06b; }
 
 ::highlight(bul) { background-color: #ffe58a; color: #2b2219; }
@@ -194,7 +194,7 @@ button, input, select { font: inherit; color: inherit; }
 .tablo-bar[hidden] { display: none; }
 .tablo-bar .grup { display: inline-flex; align-items: center; gap: 1px; }
 .tablo-bar .grup + .grup { padding-left: 8px; border-left: 1px solid var(--cizgi); }
-.tablo-bar .ad { padding: 0 4px; color: var(--soluk, inherit); opacity: 0.75; font-size: 0.78rem; }
+.tablo-bar .ad { padding: 0 4px; color: var(--soluk, inherit); font-size: 0.78rem; }
 .tablo-bar button { min-width: 30px; min-height: 28px; border: 0; background: transparent; border-radius: 6px; padding: 2px 6px; cursor: pointer; font: inherit; color: inherit; }
 .tablo-bar button:hover:not(:disabled) { background: var(--vurgu-acik); }
 .tablo-bar button:disabled { opacity: 0.35; cursor: default; }
@@ -577,7 +577,7 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
 }
 
 /* ---------- Odak modu ---------- */
-body.odak .ust, body.odak .arac, body.odak .kenar, body.odak .anahat, body.odak .kenar-perde { display: none !important; }
+body.odak .ust, body.odak .arac-bolge, body.odak .arac, body.odak .kenar, body.odak .anahat, body.odak .kenar-perde { display: none !important; }
 body.odak .calisma { grid-template-columns: 1fr !important; }
 body.odak .masa { padding-top: 10vh; }
 body.odak .kagit { max-width: 760px; box-shadow: none; background: transparent; }
@@ -614,3 +614,14 @@ body.odak #sayfa > * { transition: opacity 0.25s ease; }
 @media (prefers-reduced-motion: reduce) { body.odak #sayfa > *, .odak-cubuk, body.odak .alt { transition: none; } }
 @media (forced-colors: active) { body.odak.odak-soluk #sayfa > * { opacity: 1 !important; } }
 @media print { .odak-cubuk { display: none !important; } body.odak .sayfa { padding-bottom: 0; } }
+
+/* ---------- Erişilebilirlik ---------- */
+/* Klavyeyle ilk Tab'da görünen "Metne geç" bağlantısı; ızgarada yer kaplamaz. */
+.metne-gec { position: absolute; top: 8px; left: 8px; z-index: 50; padding: 8px 14px; border-radius: 7px; background: var(--murekkep); color: var(--kagit); font-weight: 600; text-decoration: none; transform: translateY(-160%); }
+.metne-gec:focus { transform: none; }
+@media (prefers-reduced-motion: no-preference) { .metne-gec { transition: transform 0.15s ease; } }
+/* Odak çubuğu sabit konumludur; sarmalayan bölge ızgarada satır açmasın. */
+.odak-bolge { position: absolute; top: 0; left: 0; }
+.gorsel-bar .grup { display: inline-flex; gap: 2px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--cizgi); }
+.gorsel-bar button[aria-pressed='true'] { background: var(--vurgu-acik); color: var(--vurgu); }
+.pencere .not { margin: 4px 0 0; font-size: 13px; color: var(--soluk); }

@@ -23,12 +23,14 @@ import {
 import { anaHat, gorunur, etkinBaslik, blokBasligi, bolumTasi, baslikMetni, imza } from './anahat.js';
 import { tercihOku, daktiloKaydir, blokSirasi, solukKurali } from './odak.js';
 import { kisayolAra, birlesimMetni, tusAdi, macMi, yardimTusuMu } from './kisayollar.js';
+import { aracCubugu } from './arac-cubugu.js';
 import { say as sayim, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
 const titleInput = $('#baslik');
 const statusEl = $('#durum');
+const duyuruEl = $('#duyuru');
 const countEl = $('#sayac-metin');
 
 const MAX_IMAGE = 1600;
@@ -51,7 +53,18 @@ if (migration?.moved.length) console.info('Defter: localStorage verisi IndexedDB
 // Tarayıcıdan, yer daralınca bu sitenin verisini silmemesini iste (izin verilmezse bir şey değişmez).
 if (store.kind === 'indexeddb') navigator.storage?.persist?.().catch(() => {});
 
-const say = (text) => (statusEl.textContent = text);
+/**
+ * Alt çubuktaki durum metni. Ekran okuyucuya ayrı, gizli bir canlı bölgeden duyurulur; otomatik kayıt gibi
+ * sık ve önemsiz mesajlar `sessiz` verilir, yalnız görünür (yoksa her birkaç saniyede bir okunurdu).
+ */
+function say(text, sessiz = false) {
+  statusEl.textContent = text;
+  if (!sessiz) duyur(text);
+}
+/** Ekran okuyucuya kısa bir duyuru. Aynı metin art arda gelse de okunsun diye sonuna görünmez boşluk eklenir. */
+function duyur(text) {
+  duyuruEl.textContent = duyuruEl.textContent === text ? `${text}\u00a0` : text;
+}
 
 // Belgeler (documents.js): her belge ve geçmişi kendi anahtarında. Eski tek belge ilk açılışta taşınır;
 // aynı anda açılan iki sekme ikişer kez taşımasın diye bu adım kilit altında yapılır.
@@ -146,7 +159,7 @@ function snapshot(label = '', auto = false) {
 let saveTimer = 0;
 function changed() {
   if (readOnly()) return;
-  say('Kaydediliyor…');
+  say('Kaydediliyor…', true);
   updateCount();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 600);
@@ -166,7 +179,7 @@ function saveNow(force = false) {
   const id = docId;
   // Değişmeyen belge yazılmaz: yalnız açıp geçmek listedeki "son değişiklik" sırasını bozmasın.
   if (lastSaved.id === id && lastSaved.title === title && lastSaved.html === html) {
-    if (statusEl.textContent === 'Kaydediliyor…') say('Kaydedildi');
+    if (statusEl.textContent === 'Kaydediliyor…') say('Kaydedildi', true);
     return Promise.resolve(true);
   }
   const pending = images.ensure(html).then(() => library.saveDoc(id, { title, html, at }));
@@ -182,7 +195,14 @@ function saveNow(force = false) {
     tabs?.announceSave(at);
     sidebar?.render();
     scheduleCollect();
-    if (role === 'yazar') say(store.kind === 'memory' ? 'Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.' : `Kaydedildi · ${formatTime(at)}${hedefMesaji ? ` · ${hedefMesaji}` : ''}`);
+    // Depo kapalıysa uyarı duyurulur; olağan kayıt yalnız görünür (her birkaç saniyede bir okunmasın).
+    if (role === 'yazar') {
+      if (store.kind === 'memory') say('Tarayıcı deposu kapalı: yazdıkların sayfa kapanınca silinir. İndir ile yedek al.');
+      else {
+        say(`Kaydedildi · ${formatTime(at)}${hedefMesaji ? ` · ${hedefMesaji}` : ''}`, true);
+        if (hedefMesaji) duyur(hedefMesaji);
+      }
+    }
     hedefMesaji = '';
     return true;
   });
@@ -499,11 +519,16 @@ editor.addEventListener('drop', (e) => {
 // Görsel seçimi: tıklanan görselin üstünde küçük bir araç çubuğu
 const imgBar = $('#gorsel-bar');
 let selectedImg = null;
-function selectImage(img) {
+let gorselKlavyeyle = false;
+function selectImage(img, klavyeyle = false) {
   selectedImg?.classList.remove('secili');
   selectedImg = img;
+  gorselKlavyeyle = !!img && klavyeyle;
   if (!img) return void (imgBar.hidden = true);
   img.classList.add('secili');
+  const hiza = ['left', 'center', 'right'].find((h) => img.classList.contains(`img-${h}`)) ?? '';
+  for (const b of imgBar.querySelectorAll('[data-img="left"], [data-img="center"], [data-img="right"]')) b.setAttribute('aria-pressed', String(b.dataset.img === hiza));
+  for (const b of imgBar.querySelectorAll('[data-w]')) b.setAttribute('aria-pressed', String(b.dataset.w === (img.style.width || '')));
   const paper = $('#kagit').getBoundingClientRect();
   const r = img.getBoundingClientRect();
   imgBar.hidden = false;
@@ -511,13 +536,73 @@ function selectImage(img) {
   imgBar.style.left = `${Math.max(8, r.left - paper.left + 8)}px`;
 }
 editor.addEventListener('click', (e) => selectImage(e.target.tagName === 'IMG' ? e.target : null));
+
+/** Seçim tam olarak tek bir görseli kapsıyorsa o görsel (klavyeyle Shift+ok ile seçilir). */
+function secimdekiGorsel() {
+  const sel = getSelection();
+  if (!sel.rangeCount || document.activeElement !== editor) return null;
+  const r = sel.getRangeAt(0);
+  if (r.startContainer !== r.endContainer || r.endOffset - r.startOffset !== 1 || r.startContainer.nodeType !== 1) return null;
+  const n = r.startContainer.childNodes[r.startOffset];
+  return n?.tagName === 'IMG' && editor.contains(n) ? n : null;
+}
+document.addEventListener('selectionchange', () => {
+  const img = secimdekiGorsel();
+  if (img && img !== selectedImg) {
+    selectImage(img, true);
+    duyur(`Görsel seçildi${img.alt ? `: ${img.alt}` : ''}. Görsel araçları için Alt+F10.`);
+  } else if (!img && gorselKlavyeyle && document.activeElement === editor) {
+    selectImage(null);
+  }
+});
+/** Görseli seçime alır (çubuktan Esc ile dönünce). */
+function gorseliSec(img) {
+  const r = document.createRange();
+  r.selectNode(img);
+  editor.focus({ preventScroll: true });
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+/** İmleci düğümün önüne koyar (görsel silinmeden önce). */
+function imleciKoy(node) {
+  const r = document.createRange();
+  r.setStartBefore(node);
+  r.collapse(true);
+  editor.focus({ preventScroll: true });
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  savedRange = r.cloneRange();
+}
+$('#gorsel-aciklama-metin').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault(); // "dialog" yöntemli formda Enter ilk düğmeye (Vazgeç) basardı
+    $('#gorsel-aciklama').close('kaydet');
+  }
+});
+function gorselAciklama(img) {
+  const girdi = $('#gorsel-aciklama-metin');
+  girdi.value = img.getAttribute('alt') ?? '';
+  openDialog('gorsel-aciklama', (v) => {
+    if (v !== 'kaydet' || !img.isConnected) return;
+    img.setAttribute('alt', girdi.value.trim().replace(/\s+/g, ' '));
+    changed();
+    say(girdi.value.trim() ? 'Görsel açıklaması kaydedildi.' : 'Görsel süs olarak işaretlendi (açıklama boş).');
+  });
+}
 imgBar.addEventListener('mousedown', (e) => e.preventDefault());
 imgBar.addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (!btn || !selectedImg) return;
   if (btn.dataset.img === 'sil') {
-    selectedImg.remove();
+    const sonraki = selectedImg;
     selectImage(null);
+    imleciKoy(sonraki);
+    sonraki.remove();
+    duyur('Görsel silindi.');
+  } else if (btn.dataset.img === 'aciklama') {
+    return gorselAciklama(selectedImg);
   } else if (btn.dataset.img) {
     selectedImg.classList.remove('img-left', 'img-center', 'img-right');
     selectedImg.classList.add(`img-${btn.dataset.img}`);
@@ -790,6 +875,14 @@ editor.addEventListener('keydown', (e) => {
 // değiştirir ve yeni tabloyu eskisinin yerine tek bir insertHTML ile koyar: tek Ctrl+Z geri alır.
 const tabloBar = $('#tablo-bar');
 let aktifHucre = null;
+// Çubukta ok tuşlarıyla gezinme (arac-cubugu.js); Escape hücreye döner.
+const tabloCubuk = aracCubugu(tabloBar, {
+  onEscape() {
+    const h = aktifHucre;
+    editor.focus({ preventScroll: true });
+    if (h?.isConnected) hucreyeGit(h);
+  },
+});
 
 /** Tablonun modeli; birleştirilmiş hücre (colspan/rowspan) varsa null: satır/sütun işlemleri güvenli değil. */
 function tabloModeli(t) {
@@ -902,6 +995,7 @@ function tabloBarGuncelle() {
     if (ad.startsWith('hiza-')) b.setAttribute('aria-pressed', String({ 'hiza-sol': '', 'hiza-orta': 'center', 'hiza-sag': 'right' }[ad] === (hiza === 'left' ? '' : hiza)));
     if (ad === 'baslik') b.setAttribute('aria-pressed', String(!!m?.baslik));
   }
+  tabloCubuk.yenile();
   tabloBar.title = butun ? '' : 'Birleştirilmiş hücreli tabloda satır ve sütun düzenlenemez';
   const paper = $('#kagit').getBoundingClientRect();
   const tr = t.getBoundingClientRect();
@@ -917,23 +1011,6 @@ tabloBar.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tablo]');
   if (b && !b.disabled) tabloIslem(b.dataset.tablo);
 });
-// Çubukta ok tuşlarıyla gezinme; Escape hücreye döner.
-tabloBar.addEventListener('keydown', (e) => {
-  const dugmeler = [...tabloBar.querySelectorAll('button:not(:disabled)')];
-  const i = dugmeler.indexOf(document.activeElement);
-  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-    e.preventDefault();
-    dugmeler[(i + (e.key === 'ArrowRight' ? 1 : -1) + dugmeler.length) % dugmeler.length]?.focus();
-  } else if (e.key === 'Home' || e.key === 'End') {
-    e.preventDefault();
-    dugmeler[e.key === 'Home' ? 0 : dugmeler.length - 1]?.focus();
-  } else if (e.key === 'Escape') {
-    e.preventDefault();
-    const h = aktifHucre;
-    editor.focus({ preventScroll: true });
-    if (h?.isConnected) hucreyeGit(h);
-  }
-});
 // Hücredeyken: Ctrl+Enter alta satır, Ctrl+Shift+Enter sağa sütun, Alt+F10 tablo çubuğu.
 editor.addEventListener('keydown', (e) => {
   const node = getSelection().anchorNode;
@@ -945,7 +1022,7 @@ editor.addEventListener('keydown', (e) => {
   } else if (e.key === 'F10' && e.altKey) {
     e.preventDefault();
     tabloBarGuncelle();
-    tabloBar.querySelector('button:not(:disabled)')?.focus();
+    tabloCubuk.odakla('ilk');
   }
 });
 
@@ -1494,7 +1571,7 @@ function download(name, type, content) {
 const EXPORT_CSS = `body{max-width:46rem;margin:3rem auto;padding:0 1.25rem;font:17px/1.7 Georgia,'Times New Roman',serif;color:#2b2219;background:#fffdf8}
 h1,h2,h3{line-height:1.25}blockquote{margin:1rem 0;padding:.25rem 1rem;border-left:3px solid #c9b79c;color:#5d4c3a}
 pre{background:#2b2520;color:#f3e9da;padding:1rem;border-radius:8px;overflow:auto;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}
-.tok-k{color:#f0a868}.tok-s{color:#b5d48a}.tok-c{color:#8f8579;font-style:italic}.tok-n{color:#e7c06b}
+.tok-k{color:#f0a868}.tok-s{color:#b5d48a}.tok-c{color:#a39a8d;font-style:italic}.tok-n{color:#e7c06b}
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #d8ccb8;padding:.4rem .6rem;text-align:left}th{background:#f3ece0}
 img{max-width:100%;height:auto;display:block}.img-left{margin-right:auto}.img-center{margin:0 auto}.img-right{margin-left:auto}
 a{color:#a5481a}hr{border:0;border-top:1px solid #d8ccb8;margin:2rem 0}`;
@@ -1624,6 +1701,26 @@ $('#belge-dosya').addEventListener('change', (e) => {
 });
 
 // ---------- Komutlar ----------
+// ---------- Araç çubukları: klavye ----------
+// Her çubuk sekme sırasında tek durak; içinde ←/→, Home, End. Alt+F10 metinden çubuğa geçer, Esc geri döner.
+const anaCubuk = aracCubugu($('.arac'), { onEscape: () => restoreSelection() });
+const gorselCubuk = aracCubugu(imgBar, {
+  onEscape() {
+    if (selectedImg?.isConnected) gorseliSec(selectedImg);
+    else restoreSelection();
+  },
+});
+aracCubugu($('#odak-cubuk'));
+editor.addEventListener('keydown', (e) => {
+  if (e.key !== 'F10' || !e.altKey || e.defaultPrevented) return;
+  const node = getSelection().anchorNode;
+  if (closestIn(node, 'td, th') && !closestIn(node, 'pre')) return; // tablo çubuğu (yukarıda)
+  e.preventDefault();
+  if (selectedImg && !imgBar.hidden) gorselCubuk.odakla('ilk');
+  else if (document.body.classList.contains('odak')) duyur('Odak modunda araç çubuğu gizli. Esc ile odaktan çık.');
+  else anaCubuk.odakla();
+});
+
 const actions = {
   async yeni() {
     if (readOnly()) return;
@@ -1940,7 +2037,7 @@ async function applyRole(next, why) {
 $('#sekme-devral').addEventListener('click', async () => {
   const btn = $('#sekme-devral');
   btn.disabled = true;
-  say('Öteki sekme kaydediyor…');
+  say('Öteki sekme kaydediyor…', true);
   await tabs.takeOver();
   btn.disabled = false;
 });
@@ -1960,7 +2057,7 @@ tabs = coordinateTabs(store.kind === 'memory' ? { locks: null, Channel: null } :
   onRole: (next, why) => applyRole(next, why),
   onRemoteSave: (msg, current) => {
     if (current === 'izleyici') {
-      loadFromStore().then(() => say(`Öteki sekmede kaydedildi · ${formatTime(msg.at)}`));
+      loadFromStore().then(() => say(`Öteki sekmede kaydedildi · ${formatTime(msg.at)}`, true));
     } else {
       showBanner('cakisma'); // Web Locks olmayan eski tarayıcı: iki sekme de yazar
     }
@@ -2103,7 +2200,7 @@ if (saved?.html) {
   markLoaded();
   if (adopted) changed();
   document.title = saved.title ? `${saved.title} · Defter` : 'Defter';
-  if (role === 'yazar') say(`Son kayıt · ${formatTime(saved.at || Date.now())}`);
+  if (role === 'yazar') say(`Son kayıt · ${formatTime(saved.at || Date.now())}`, true);
 } else {
   // Karşılama metni yalnız ilk açılışta; sonradan açılan boş belge boş başlar.
   editor.innerHTML = libReport?.created ? WELCOME : '<p><br></p>';

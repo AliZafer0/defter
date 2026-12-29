@@ -36,6 +36,16 @@ export const GRUPLAR = [
     ],
   },
   {
+    ad: 'Araç çubukları',
+    ogeler: [
+      { tus: [['Alt', 'F10']], is: 'Metinden araç çubuğuna geç (tabloda tablo, görsel seçiliyken görsel çubuğu)' },
+      { tus: [['←'], ['→']], is: 'Çubukta önceki, sonraki araç', baglam: 'araç çubuğunda' },
+      { tus: [['Home'], ['End']], is: 'İlk, son araç', baglam: 'araç çubuğunda' },
+      { tus: [['Esc']], is: 'Metne dön (seçim korunur)', baglam: 'araç çubuğunda' },
+      { tus: [['Tab']], is: 'Çubuktan çık; çubuğa dönünce son kalınan araç', baglam: 'araç çubuğunda' },
+    ],
+  },
+  {
     ad: 'Belgeler listesi',
     ogeler: [
       { tus: [['↑'], ['↓']], is: 'Belgeler arasında gez', baglam: 'listede' },
@@ -72,6 +82,7 @@ export const GRUPLAR = [
       { tus: [['Tab']], is: 'İki boşluk', baglam: 'kod bloğunda' },
       { tus: [['Enter']], is: 'Bloğun içinde yeni satır', baglam: 'kod bloğunda' },
       { tus: [['Mod', 'Enter']], is: 'Bloktan çık', baglam: 'kod bloğunda' },
+      { tus: [['Shift', '←'], ['Shift', '→']], is: 'Yanındaki görseli seç', baglam: 'görselin yanında' },
       { tus: [['Delete'], ['Backspace']], is: 'Seçili görseli sil', baglam: 'görsel seçiliyken' },
     ],
   },
