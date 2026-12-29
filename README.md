@@ -59,7 +59,13 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
   - **Simgeler** ([`assets/ikon/`](assets/ikon/)): SVG asıllardan Chromium'da çizilmiş PNG'ler. `any` simge saydam zeminlidir (192, 512, sekme için 32). `maskable` simgede defter, Android'in daire, damla ya da kare biçimli kırpmasında kesilmesin diye merkezdeki %80'lik dairenin içinde kalır; test köşeleri hesaplayıp denetler. Tek renkli simge Android'in temalı simgeleri için, `apple-touch-icon` iOS ana ekranı için (iOS saydamlığı siyaha çevirdiği için dolu zeminli).
   - **Kısayol ve dosya açma:** Simgeye uzun basınca ya da sağ tıklayınca **Yeni belge** kısayolu çıkar (`./?eylem=yeni`); eylem adresten silinir, yenileyince ikinci belge açılmaz. Kurulu Defter, masaüstü Chromium'da `.md`, `.html` ve `.txt` dosyalarının "Birlikte aç" listesine girer (`file_handlers`, `launchQueue`); dosya **Aç** düğmesindeki yoldan geçer, yani yeni belge olur ve temizleyiciden geçer. Tek seferde en çok 10 dosya.
   - **Kurulum penceresi:** iki ekran görüntüsü (geniş 1280×800, dar 390×844) Chromium'un zengin kurulum penceresinde gösterilir.
-  - **Denetim:** Chromium'un manifesto ayrıştırıcısı (`Page.getAppManifest`) hata, kurulabilirlik denetimi (`Page.getInstallabilityErrors`) engel bildirmiyor. Bağlantısız açılma (service worker) ayrı bir adımdır; şimdilik Defter ağ olmadan açılmaz.
+  - **Denetim:** Chromium'un manifesto ayrıştırıcısı (`Page.getAppManifest`) hata, kurulabilirlik denetimi (`Page.getInstallabilityErrors`) engel bildirmiyor.
+- **Bağlantısız açılma:** [`sw.js`](sw.js) bir service worker'dır. İlk açılışta uygulamanın kabuğunu (sayfa, bütün modüller, stil, manifesto, simgeler) sürüm adlı bir önbelleğe alır; sonraki açılışlarda ağ yoksa Defter önbellekten açılır. Belgeler zaten tarayıcıda durduğu için bağlantısız tam çalışır; bağlantı kopunca ve gelince alt çubukta duyurulur.
+  - **Sayfa önce ağdan** istenir: bağlantı varken her zaman son sürüm gelir. Ağ yoksa, 4 saniyede yanıt gelmezse ya da sunucu hata verirse önbellekteki kabuk açılır. Önbellekteki sayfa yalnız aynı sürümün modülleriyle birlikte yenilenir, yani eski sayfa ile yeni modül hiç karışmaz.
+  - **Modüller ve stil önbellekten** verilir. Yayında adresleri sürüm eki taşır (`?v=…`) ve service worker'ın adresi de aynı eki alır (`sw.js?v=…`). Yeni yayın yeni bir service worker demektir: yeni önbelleği kurar, etkinleşince eski Defter önbelleklerini siler. Başka uygulamaların önbelleklerine dokunmaz.
+  - **Yalnız kendi kapsamı:** Yalnız Defter'in dizinine giden GET isteklerine karışır. Belgedeki dış görseller (`https:`) olduğu gibi ağa gider ve önbelleğe alınmaz; yazılanlar hiçbir yere gönderilmez.
+  - **Yalnız HTTPS'te** kaydedilir. Yerel geliştirmede (`http://localhost`) kaydedilmez ki düzenlenen dosyalar önbellekten eski hâliyle gelmesin. Gizli pencere ya da kapalı depolama yüzünden kayıt başarısız olursa Defter yine çalışır, yalnız ağ olmadan açılmaz.
+  - **Testler** ([`test/sw.test.js`](test/sw.test.js)) service worker'ı sahte bir ortamda çalıştırır: kurulum listesi (yeni modül listeye eklenmezse test düşer), eski önbelleklerin silinmesi, bağlantı yokken, yanıt gecikince ve sunucu hatasında kabuk, dış ve kapsam dışı isteklere karışmama.
 - **Temizleyici:** Dışarıdan giren her HTML (yapıştırma, dosya açma, depodan okuma, sürüm önizlemesi) [`src/sanitize.js`](src/sanitize.js) içindeki izin listesinden geçer. Betikler, olay öznitelikleri, `javascript:` bağlantıları, iframe ve gömülü nesneler atılır; stillerden yalnız renk, boyut ve hizalama gibi zararsız özellikler kalır.
 - **Bul-değiştir:** Arama HTML'de değil metin düğümlerinde yapılır; etiketlere ve özniteliklere hiç dokunulmaz. Bir paragrafın (başlığın, liste maddesinin, tablo hücresinin) metin düğümleri tek bir "koşu" metninde birleştirilir, eşleşme orada aranır ve düğümlere geri bölünür (`src/find.js`: `textRuns`, `runMatches`). Böylece `ka<b>lem</b>` içinde "kalem" bulunur. Blok sınırı, satır sonu ve görsel koşuyu keser; eşleşme onları aşmaz. Tek değiştirme tarayıcının yazma komutuyla yapılır (<kbd>Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır). Tümünü değiştirmede yeni metin eşleşmenin ilk parçasının biçimini alır, öteki parçalardaki bölüm silinir, içi boşalan biçim etiketleri kaldırılır (`applyEdits`). Büyük/küçük harfe duyarsız aramada metin ve aranan, uzunluğu koruyan Türkçe katlamayla karşılaştırılır (`foldTr`); düzenli ifade grupları katlanmış metinde bulunup özgün metinden okunur. Eşleşmeler CSS Custom Highlight API ile boyanır.
 - **Güvenli geri dönüş:** Riskli işlemlerden (tümünü değiştir, sürüme dönme) önce kendiliğinden sürüm alınır; yeni belge ve dosya açma açık belgeye dokunmaz, ayrı bir belge açar.
@@ -80,6 +86,7 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 defter/
 ├─ index.html          sayfa, araç çubuğu ve pencereler (<dialog>)
 ├─ manifest.webmanifest  uygulama olarak kurulum: ad, renkler, simgeler, kısayol, dosya ilişkilendirmesi
+├─ sw.js               service worker: kabuğu önbelleğe alır, Defter'i bağlantısız açar
 ├─ assets/defter.css   görünüm, koyu tema, yazdırma
 ├─ assets/ikon/        simgeler (SVG asıllar ve PNG'ler), assets/ekran/ kurulum ekran görüntüleri
 ├─ src/
@@ -92,7 +99,7 @@ defter/
 │  ├─ documents.js     çoklu belge: dizin, belge ve sürüm anahtarları, eski tek belgeden taşıma
 │  ├─ sidebar.js       belge listesi kenar çubuğu: Türkçe arama, sıralama, çekmece, adlandır/çoğalt/sil menüsü
 │  ├─ arac-cubugu.js   araç çubuğu klavye düzeni: dolaşan tabindex, ←/→, Home/End, Esc
-│  ├─ pwa.js           kurulum düğmesi, "Yeni belge" kısayolu, dosya ilişkilendirmesi (launchQueue)
+│  ├─ pwa.js           kurulum düğmesi, "Yeni belge" kısayolu, dosya ilişkilendirmesi (launchQueue), service worker kaydı
 │  ├─ images.js        görsel deposu: içerik özetiyle saklama, blob:/gorsel:/data: çevirisi, toplama
 │  ├─ markdown.js      HTML → Markdown (CommonMark + GFM tablo ve üstü çizili)
 │  ├─ markdown-oku.js  Markdown → HTML (CommonMark ayrıştırıcı, GFM uzantıları)

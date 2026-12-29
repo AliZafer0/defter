@@ -1,7 +1,46 @@
 /**
  * Uygulama olarak kurulum (PWA): manifestodaki kısayolu ve dosya ilişkilendirmesini karşılar, tarayıcı kurulum
- * önerirse "Uygulama olarak kur" düğmesini gösterir. Bağlantısız çalışma (service worker) ayrı bir adımdır.
+ * önerirse "Uygulama olarak kur" düğmesini gösterir, bağlantısız açılma için service worker'ı (sw.js) kaydeder.
  */
+
+/** Service worker adresi. Yayın betiği buna sürüm eki yazar (./sw.js?v=…): yeni sürüm yeni adres demektir. */
+export const SW_ADRESI = './sw.js';
+
+/**
+ * Service worker kaydedilebilir mi? Yalnız HTTPS'te: yerel geliştirmede (http://localhost) önbellek eski
+ * dosyaları vermesin diye kaydedilmez.
+ */
+export function swUygun(w = window) {
+  return !!w.navigator && 'serviceWorker' in w.navigator && w.location.protocol === 'https:';
+}
+
+/**
+ * Service worker'ı kaydeder. İlk kurulum bitince bir kez "bağlantısız da açılır" duyurusu yapar.
+ * @returns {Promise<ServiceWorkerRegistration|null>}
+ */
+export async function swKaydet(say, w = window) {
+  if (!swUygun(w)) return null;
+  const ilk = !w.navigator.serviceWorker.controller;
+  try {
+    const kayit = await w.navigator.serviceWorker.register(SW_ADRESI, { scope: './', updateViaCache: 'none' });
+    const kurulan = kayit.installing;
+    if (ilk && kurulan) {
+      kurulan.addEventListener('statechange', () => {
+        if (kurulan.state === 'activated') say('Defter artık bağlantı olmadan da açılır.');
+      });
+    }
+    return kayit;
+  } catch {
+    // Gizli pencere, kapalı depolama ya da eski tarayıcı: Defter yine çalışır, yalnız bağlantısız açılmaz.
+    return null;
+  }
+}
+
+/** Bağlantı kopunca ve gelince durum satırına yazar. */
+export function baglantiIzle(say, w = window) {
+  w.addEventListener('offline', () => say('Bağlantı yok. Defter çalışmaya devam ediyor; yazdıkların bu cihazda kaydediliyor.'));
+  w.addEventListener('online', () => say('Bağlantı geri geldi.'));
+}
 
 /** Adres çubuğundaki eylem: manifestodaki "Yeni belge" kısayolu `?eylem=yeni` ile açar. */
 export function eylemAl(search) {
@@ -60,4 +99,7 @@ export function pwaKur({ ac, yeni, say, dugme }, w = window) {
     if (dugme) dugme.hidden = true;
     say('Defter uygulama olarak kuruldu.');
   });
+
+  baglantiIzle(say, w);
+  return swKaydet(say, w);
 }
