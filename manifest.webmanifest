@@ -1,0 +1,46 @@
+{
+  "id": "./",
+  "name": "Defter",
+  "short_name": "Defter",
+  "description": "Tarayıcıda çalışan, bağımlılıksız zengin metin editörü: şablonlar, kod vurgulama, bul-değiştir, otomatik kayıt ve sürüm geçmişi.",
+  "lang": "tr",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ece6db",
+  "theme_color": "#f7f2ea",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "assets/ikon/ikon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" },
+    { "src": "assets/ikon/ikon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "assets/ikon/ikon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "assets/ikon/ikon-maskable-192.png", "type": "image/png", "sizes": "192x192", "purpose": "maskable" },
+    { "src": "assets/ikon/ikon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" },
+    { "src": "assets/ikon/ikon-tek-renk-512.png", "type": "image/png", "sizes": "512x512", "purpose": "monochrome" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Yeni belge",
+      "short_name": "Yeni",
+      "description": "Boş bir belge aç; öncekiler Belgeler listesinde kalır.",
+      "url": "./?eylem=yeni",
+      "icons": [{ "src": "assets/ikon/yeni-belge-96.png", "type": "image/png", "sizes": "96x96" }]
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/markdown": [".md", ".markdown"],
+        "text/html": [".html", ".htm"],
+        "text/plain": [".txt"]
+      }
+    }
+  ],
+  "screenshots": [
+    { "src": "assets/ekran/genis.jpg", "type": "image/jpeg", "sizes": "1280x800", "form_factor": "wide", "label": "Defter masaüstünde: araç çubuğu, belge ve ana hat" },
+    { "src": "assets/ekran/dar.jpg", "type": "image/jpeg", "sizes": "390x844", "form_factor": "narrow", "label": "Defter telefonda" }
+  ]
+}

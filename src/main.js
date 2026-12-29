@@ -25,6 +25,7 @@ import { tercihOku, daktiloKaydir, blokSirasi, solukKurali } from './odak.js';
 import { kisayolAra, birlesimMetni, tusAdi, macMi, yardimTusuMu } from './kisayollar.js';
 import { aracCubugu } from './arac-cubugu.js';
 import { say as sayim, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
+import { pwaKur } from './pwa.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -2225,3 +2226,6 @@ if (role === 'yazar' && history.some((s) => s.html.includes('src="data:image/'))
   await persistHistory();
   if (!ok) console.warn('Defter: bazı eski görseller depoya alınamadı, sürümde gömülü kaldı.');
 }
+
+// Uygulama olarak kurulum: "Yeni belge" kısayolu, dosya ilişkilendirmesi ve kurulum düğmesi.
+pwaKur({ ac: openFile, yeni: () => actions.yeni(), say, dugme: document.getElementById('kur-dugme') });

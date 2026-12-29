@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Defter</title>
+  <g transform="translate(256 252) scale(.68) translate(-256 -268)">
+    <path fill="#000" fill-rule="evenodd" d="M128 36h244a36 36 0 0 1 36 36v352a36 36 0 0 1-36 36h-28v40l-22-16-22 16v-40H128a36 36 0 0 1-36-36V72a36 36 0 0 1 36-36zm76 76a14 14 0 0 0-14 14v84a14 14 0 0 0 14 14h150a14 14 0 0 0 14-14v-84a14 14 0 0 0-14-14z"/>
+  </g>
+</svg>

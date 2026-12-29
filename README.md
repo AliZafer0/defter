@@ -55,6 +55,11 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
   - **Görseller:** imleç görselin yanındayken <kbd>Shift</kbd>+ok görseli seçer ve görsel çubuğu açılır. **Açıklama** düğmesi alternatif metni düzenler (öntanımlısı dosya adı); boş bırakılan görsel süs sayılır.
   - **Sayfa:** ilk <kbd>Tab</kbd>'da görünen **Metne geç** bağlantısı, görünmez bir `h1`, adlandırılmış bölgeler (üst çubuk, araç çubuğu, belgeler, ana hat, alt çubuk), metin alanında `role="textbox"` ve kısayol ipucu (`aria-describedby`). Renkler aydınlık ve koyu temada WCAG AA karşıtlığını (4.5:1) sağlar.
   - **Denetim:** [axe-core](https://github.com/dequelabs/axe-core) 4.14 ile açılış, kenar çubuğu, görsel ve tablo seçiliyken, bul, ana hat, kısayollar ve açıklama penceresi; aydınlık ve koyu tema: ihlal yok (yalnız kullanıcının yazdığı boş tablo başlığı sayılmadı). Klavye senaryosu Chromium'da 38 adımda denendi.
+- **Uygulama olarak kurulum:** [`manifest.webmanifest`](manifest.webmanifest) Defter'i masaüstüne ve ana ekrana kurulabilir yapar: tek pencerede (`standalone`), Türkçe adla, açık temada üst çubuğun rengiyle (`theme_color`; koyu tema için sayfadaki ikinci `theme-color`). Kurulumu tarayıcı önerirse üst çubukta **Uygulama olarak kur** düğmesi belirir ([`src/pwa.js`](src/pwa.js)); kurulunca ya da öneri kullanılınca gizlenir.
+  - **Simgeler** ([`assets/ikon/`](assets/ikon/)): SVG asıllardan Chromium'da çizilmiş PNG'ler. `any` simge saydam zeminlidir (192, 512, sekme için 32). `maskable` simgede defter, Android'in daire, damla ya da kare biçimli kırpmasında kesilmesin diye merkezdeki %80'lik dairenin içinde kalır; test köşeleri hesaplayıp denetler. Tek renkli simge Android'in temalı simgeleri için, `apple-touch-icon` iOS ana ekranı için (iOS saydamlığı siyaha çevirdiği için dolu zeminli).
+  - **Kısayol ve dosya açma:** Simgeye uzun basınca ya da sağ tıklayınca **Yeni belge** kısayolu çıkar (`./?eylem=yeni`); eylem adresten silinir, yenileyince ikinci belge açılmaz. Kurulu Defter, masaüstü Chromium'da `.md`, `.html` ve `.txt` dosyalarının "Birlikte aç" listesine girer (`file_handlers`, `launchQueue`); dosya **Aç** düğmesindeki yoldan geçer, yani yeni belge olur ve temizleyiciden geçer. Tek seferde en çok 10 dosya.
+  - **Kurulum penceresi:** iki ekran görüntüsü (geniş 1280×800, dar 390×844) Chromium'un zengin kurulum penceresinde gösterilir.
+  - **Denetim:** Chromium'un manifesto ayrıştırıcısı (`Page.getAppManifest`) hata, kurulabilirlik denetimi (`Page.getInstallabilityErrors`) engel bildirmiyor. Bağlantısız açılma (service worker) ayrı bir adımdır; şimdilik Defter ağ olmadan açılmaz.
 - **Temizleyici:** Dışarıdan giren her HTML (yapıştırma, dosya açma, depodan okuma, sürüm önizlemesi) [`src/sanitize.js`](src/sanitize.js) içindeki izin listesinden geçer. Betikler, olay öznitelikleri, `javascript:` bağlantıları, iframe ve gömülü nesneler atılır; stillerden yalnız renk, boyut ve hizalama gibi zararsız özellikler kalır.
 - **Bul-değiştir:** Arama HTML'de değil metin düğümlerinde yapılır; etiketlere ve özniteliklere hiç dokunulmaz. Bir paragrafın (başlığın, liste maddesinin, tablo hücresinin) metin düğümleri tek bir "koşu" metninde birleştirilir, eşleşme orada aranır ve düğümlere geri bölünür (`src/find.js`: `textRuns`, `runMatches`). Böylece `ka<b>lem</b>` içinde "kalem" bulunur. Blok sınırı, satır sonu ve görsel koşuyu keser; eşleşme onları aşmaz. Tek değiştirme tarayıcının yazma komutuyla yapılır (<kbd>Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır). Tümünü değiştirmede yeni metin eşleşmenin ilk parçasının biçimini alır, öteki parçalardaki bölüm silinir, içi boşalan biçim etiketleri kaldırılır (`applyEdits`). Büyük/küçük harfe duyarsız aramada metin ve aranan, uzunluğu koruyan Türkçe katlamayla karşılaştırılır (`foldTr`); düzenli ifade grupları katlanmış metinde bulunup özgün metinden okunur. Eşleşmeler CSS Custom Highlight API ile boyanır.
 - **Güvenli geri dönüş:** Riskli işlemlerden (tümünü değiştir, sürüme dönme) önce kendiliğinden sürüm alınır; yeni belge ve dosya açma açık belgeye dokunmaz, ayrı bir belge açar.
@@ -74,7 +79,9 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 ```text
 defter/
 ├─ index.html          sayfa, araç çubuğu ve pencereler (<dialog>)
+├─ manifest.webmanifest  uygulama olarak kurulum: ad, renkler, simgeler, kısayol, dosya ilişkilendirmesi
 ├─ assets/defter.css   görünüm, koyu tema, yazdırma
+├─ assets/ikon/        simgeler (SVG asıllar ve PNG'ler), assets/ekran/ kurulum ekran görüntüleri
 ├─ src/
 │  ├─ main.js          editör: komutlar, kayıt, görseller, pencereler, bul-değiştir
 │  ├─ sanitize.js      HTML izin listesi
@@ -85,6 +92,7 @@ defter/
 │  ├─ documents.js     çoklu belge: dizin, belge ve sürüm anahtarları, eski tek belgeden taşıma
 │  ├─ sidebar.js       belge listesi kenar çubuğu: Türkçe arama, sıralama, çekmece, adlandır/çoğalt/sil menüsü
 │  ├─ arac-cubugu.js   araç çubuğu klavye düzeni: dolaşan tabindex, ←/→, Home/End, Esc
+│  ├─ pwa.js           kurulum düğmesi, "Yeni belge" kısayolu, dosya ilişkilendirmesi (launchQueue)
 │  ├─ images.js        görsel deposu: içerik özetiyle saklama, blob:/gorsel:/data: çevirisi, toplama
 │  ├─ markdown.js      HTML → Markdown (CommonMark + GFM tablo ve üstü çizili)
 │  ├─ markdown-oku.js  Markdown → HTML (CommonMark ayrıştırıcı, GFM uzantıları)

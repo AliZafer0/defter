@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>Yeni belge</title>
+  <rect width="96" height="96" rx="20" fill="#b3541e"/>
+  <rect x="26" y="16" width="44" height="58" rx="6" fill="#fff6e8"/>
+  <path d="M48 34v24M36 46h24" stroke="#b3541e" stroke-width="7" stroke-linecap="round"/>
+</svg>
