@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
-import { swUygun, swKaydet, baglantiIzle, SW_ADRESI } from '../src/pwa.js';
+import { swUygun, swKaydet, baglantiIzle, SW_ADRESI, surumAl, yayinSurumu, guncellemeIzle, bildirimKur, DENETIM_ARALIGI } from '../src/pwa.js';
 
 const kok = new URL('../', import.meta.url);
 const kaynak = readFileSync(new URL('sw.js', kok), 'utf8');
@@ -47,7 +47,7 @@ function ortam(adres = 'https://ornek.test/defter/sw.js?v=abc123def0', { ag } = 
     match: async (u, { cacheName }) => onbellekler.get(cacheName)?.get(u),
   };
   const ctx = {
-    self: { location: { href: adres }, addEventListener: (ad, f) => { dinleyici[ad] = f; }, clients: { claim: async () => { ctx.talep = true; } } },
+    self: { location: { href: adres }, addEventListener: (ad, f) => { dinleyici[ad] = f; }, clients: { claim: async () => { ctx.talep = true; } }, skipWaiting: () => { ctx.atla = (ctx.atla ?? 0) + 1; } },
     caches,
     URL,
     Request: class { constructor(url, o) { this.url = url; this.cache = o?.cache; } },
@@ -192,4 +192,174 @@ test('baglantiIzle: kopunca ve gelince duyurur', () => {
   w.yay('online');
   assert.match(mesaj[0], /Bağlantı yok/);
   assert.equal(mesaj[1], 'Bağlantı geri geldi.');
+});
+
+// ------------------------------------------------------------ yeni sürüm bildirimi
+
+test('sw: yalnız bekleme-bitir mesajı beklemeyi bitirir', async () => {
+  const o = ortam();
+  await o.olay('message', { data: { tur: 'baska' } });
+  await o.olay('message', { data: null });
+  await o.olay('message', { data: 'bekleme-bitir' });
+  assert.equal(o.ctx.atla, undefined);
+  await o.olay('message', { data: { tur: 'bekleme-bitir' } });
+  assert.equal(o.ctx.atla, 1);
+});
+
+test('surumAl ve yayinSurumu', () => {
+  assert.equal(surumAl('https://x.test/sw.js?v=0123456789'), '0123456789');
+  assert.equal(surumAl('./sw.js?v=abcdef0123'), 'abcdef0123');
+  assert.equal(surumAl('./sw.js'), null);
+  assert.equal(surumAl('./sw.js?v=../../x'), null);
+  assert.equal(surumAl(undefined), null);
+  assert.equal(yayinSurumu('<script type="module" src="src/main.js?v=abcdef0123"></script>'), 'abcdef0123');
+  assert.equal(yayinSurumu('<script src="src/main.js"></script>'), null);
+  assert.equal(yayinSurumu(null), null);
+});
+
+/** Olay yayabilen küçük nesne. */
+function yayici(ek = {}) {
+  const d = {};
+  return { ...ek, addEventListener: (ad, f) => { (d[ad] ??= []).push(f); }, yay: (ad) => (d[ad] ?? []).forEach((f) => f()) };
+}
+
+function guncellemeOrtami({ denetleyici = { scriptURL: 'https://x.test/sw.js?v=aaaaaaaaaa' }, bekleyen = null, html } = {}) {
+  const sw = yayici({ controller: denetleyici, kayitlar: [], register: async (u, o) => { sw.kayitlar.push({ u, o }); } });
+  const belge = yayici({ visibilityState: 'visible' });
+  const w = {
+    navigator: { serviceWorker: sw, onLine: true },
+    document: belge,
+    location: { yenilendi: 0, reload() { this.yenilendi++; } },
+    zamanlayicilar: [],
+    setInterval: () => 0,
+    setTimeout(f) { this.zamanlayicilar.push(f); return 0; },
+    istekler: [],
+    fetch: async (u, o) => { w.istekler.push({ u, o }); return { ok: true, text: async () => html ?? '' }; },
+  };
+  const kayit = yayici({ waiting: bekleyen, installing: null, active: denetleyici });
+  return { w, sw, kayit, belge };
+}
+
+const isci = (v) => {
+  const i = yayici({ scriptURL: `https://x.test/sw.js?v=${v}`, state: 'installing', mesajlar: [] });
+  i.postMessage = (m) => i.mesajlar.push(m);
+  return i;
+};
+
+test('guncellemeIzle: yeni sürüm kurulunca bildirir; sayfa zaten yeniyse sessizce geçer', () => {
+  const { w, kayit } = guncellemeOrtami();
+  const gosterilen = [];
+  guncellemeIzle(kayit, { goster: (v) => gosterilen.push(v), kaydet: async () => {}, sayfa: 'aaaaaaaaaa' }, w);
+  const yeni = isci('bbbbbbbbbb');
+  kayit.installing = yeni;
+  kayit.yay('updatefound');
+  yeni.state = 'installed';
+  kayit.waiting = yeni;
+  yeni.yay('statechange');
+  assert.deepEqual(gosterilen, ['bbbbbbbbbb']);
+  assert.deepEqual(yeni.mesajlar, [], 'kullanıcı istemeden bekleme bitmez');
+
+  // sayfa ağdan yeni sürümle açıldı, SW eski: bildirim yok, bekleme hemen biter
+  const o2 = guncellemeOrtami({ bekleyen: isci('bbbbbbbbbb') });
+  const g2 = [];
+  guncellemeIzle(o2.kayit, { goster: (v) => g2.push(v), kaydet: async () => {}, sayfa: 'bbbbbbbbbb' }, o2.w);
+  assert.deepEqual(g2, []);
+  assert.deepEqual(o2.kayit.waiting.mesajlar, [{ tur: 'bekleme-bitir' }]);
+
+  // ilk kurulum (denetleyici yok): bildirim yok
+  const o3 = guncellemeOrtami({ denetleyici: null, bekleyen: isci('bbbbbbbbbb') });
+  const g3 = [];
+  guncellemeIzle(o3.kayit, { goster: (v) => g3.push(v), kaydet: async () => {}, sayfa: 'aaaaaaaaaa' }, o3.w);
+  assert.deepEqual(g3, []);
+});
+
+test('guncellemeIzle: başka sekme yeni sürümü devreye alırsa eski sekme bildirir', () => {
+  const { w, sw, kayit } = guncellemeOrtami();
+  const g = [];
+  guncellemeIzle(kayit, { goster: (v) => g.push(v), kaydet: async () => {}, sayfa: 'aaaaaaaaaa' }, w);
+  sw.controller = { scriptURL: 'https://x.test/sw.js?v=cccccccccc' };
+  sw.yay('controllerchange');
+  sw.yay('controllerchange');
+  assert.deepEqual(g, ['cccccccccc'], 'bir kez');
+  assert.equal(w.location.yenilendi, 0, 'kendiliğinden yenilemez');
+});
+
+test('guncellemeIzle: Yenile önce kaydeder, beklemeyi bitirir, denetleyici değişince yeniler', async () => {
+  const sira = [];
+  const bekleyen = isci('bbbbbbbbbb');
+  bekleyen.postMessage = (m) => sira.push(['mesaj', m.tur]);
+  const { w, sw, kayit } = guncellemeOrtami({ bekleyen });
+  const iz = guncellemeIzle(kayit, { goster: () => {}, kaydet: async () => { sira.push(['kaydet']); }, sayfa: 'aaaaaaaaaa' }, w);
+  await iz.yenile();
+  assert.deepEqual(sira, [['kaydet'], ['mesaj', 'bekleme-bitir']]);
+  assert.equal(w.location.yenilendi, 0);
+  sw.yay('controllerchange');
+  assert.equal(w.location.yenilendi, 1);
+
+  // kayıt hata verse de yenilenir; bekleyen yoksa doğrudan
+  const o2 = guncellemeOrtami();
+  const iz2 = guncellemeIzle(o2.kayit, { goster: () => {}, kaydet: async () => { throw new Error('dolu'); }, sayfa: 'aaaaaaaaaa' }, o2.w);
+  await iz2.yenile();
+  assert.equal(o2.w.location.yenilendi, 1);
+});
+
+test('guncellemeIzle: uzun açık sekme yayını aralıkla denetler, yeni sürümü kaydeder', async () => {
+  const { w, sw, kayit, belge } = guncellemeOrtami({ html: '<script type="module" src="src/main.js?v=dddddddddd"></script>' });
+  const gercek = Date.now;
+  let simdi = 1_000_000;
+  Date.now = () => simdi;
+  try {
+    const iz = guncellemeIzle(kayit, { goster: () => {}, kaydet: async () => {}, sayfa: 'aaaaaaaaaa' }, w);
+    await iz.denetle();
+    assert.equal(w.istekler.length, 0, 'aralık dolmadan istek yok');
+    simdi += DENETIM_ARALIGI;
+    belge.visibilityState = 'hidden';
+    await iz.denetle();
+    assert.equal(w.istekler.length, 0, 'gizliyken istek yok');
+    belge.visibilityState = 'visible';
+    await iz.denetle();
+    assert.equal(w.istekler.length, 1);
+    assert.deepEqual(w.istekler[0], { u: './index.html', o: { cache: 'no-store', credentials: 'same-origin' } });
+    assert.deepEqual(sw.kayitlar, [{ u: './sw.js?v=dddddddddd', o: { scope: './', updateViaCache: 'none' } }]);
+
+    // aynı sürüm zaten kuruluyorsa yeniden kaydetmez
+    simdi += DENETIM_ARALIGI;
+    kayit.installing = isci('dddddddddd');
+    await iz.denetle();
+    assert.equal(sw.kayitlar.length, 1);
+
+    // geliştirme (sürümsüz) sayfa hiç denetlemez
+    const o2 = guncellemeOrtami({ html: 'x' });
+    const iz2 = guncellemeIzle(o2.kayit, { goster: () => {}, kaydet: async () => {}, sayfa: null }, o2.w);
+    simdi += DENETIM_ARALIGI * 2;
+    await iz2.denetle();
+    assert.equal(o2.w.istekler.length, 0);
+  } finally {
+    Date.now = gercek;
+  }
+});
+
+test('bildirimKur: göster, Sonra gizler, Yenile bir kez çalışır; depo kapalıysa uyarır', () => {
+  const dugme = (sinif) => {
+    const d = yayici({ disabled: false, textContent: '' });
+    d.click = () => d.yay('click');
+    return [sinif, d];
+  };
+  const parcalar = Object.fromEntries([dugme('.surum-yenile'), dugme('.surum-sonra'), ['.surum-metin', { textContent: '' }]]);
+  const kutu = { hidden: true, querySelector: (s) => parcalar[s] };
+  let yenilendi = 0;
+  let kapali = false;
+  const goster = bildirimKur(kutu, { yenile: () => { yenilendi++; }, depoKapali: () => kapali });
+  goster('bbbbbbbbbb');
+  assert.equal(kutu.hidden, false);
+  assert.match(parcalar['.surum-metin'].textContent, /yeni sürümü hazır/);
+  parcalar['.surum-sonra'].click();
+  assert.equal(kutu.hidden, true);
+  kapali = true;
+  goster();
+  assert.match(parcalar['.surum-metin'].textContent, /İndir ile yedek al/);
+  parcalar['.surum-yenile'].click();
+  assert.equal(yenilendi, 1);
+  assert.equal(parcalar['.surum-yenile'].disabled, true);
+  assert.equal(bildirimKur(null, { yenile: () => {} })(), undefined);
 });

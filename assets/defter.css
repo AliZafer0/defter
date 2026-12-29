@@ -222,6 +222,19 @@ button, input, select { font: inherit; color: inherit; }
 .sekme-uyari button.ana { border-color: var(--vurgu); background: var(--vurgu); color: #fff; font-weight: 600; }
 .sekme-uyari button:disabled { opacity: 0.6; cursor: progress; }
 .sekme-uyari[data-tur='cakisma'] { background: color-mix(in srgb, var(--vurgu) 24%, var(--kagit)); }
+/* Yeni sürüm bildirimi: sağ altta, yazıyı örtmeden. */
+.surum-bildirimi {
+  position: fixed;
+  top: auto;
+  right: 16px;
+  bottom: 48px;
+  z-index: 20;
+  max-width: min(440px, calc(100vw - 32px));
+  border: 1px solid var(--cizgi);
+  border-radius: 10px;
+  box-shadow: var(--golge);
+}
+@media print { .surum-bildirimi { display: none !important; } }
 .salt-okunur .arac { opacity: 0.45; }
 .salt-okunur .sayfa { caret-color: transparent; }
 .salt-okunur .baslik { cursor: default; }

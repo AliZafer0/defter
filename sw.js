@@ -6,6 +6,9 @@
  * verilir: adresleri yayında sürüm eki taşır (?v=…), yeni sürüm yeni adres demektir. Belgeler zaten tarayıcıda
  * (IndexedDB) durduğu için kabuk açılınca Defter bağlantısız tam çalışır.
  *
+ * Yeni sürüm kurulunca hemen devreye girmez, açık sekmeler eski sürümle çalışırken bekler. Sayfa kullanıcıya
+ * "Yenile" önerir ve kabul edilince { tur: 'bekleme-bitir' } mesajı gönderir.
+ *
  * Sürüm, kayıt adresinin ?v= ekinden okunur (pwa.js kaydeder, yayın betiği eki yazar). Ek yoksa (geliştirme)
  * "gelistirme" adı kullanılır. Yalnız bu kökene ve kapsama giden GET isteklerine karışılır; dış adresler
  * (belgedeki https görselleri) olduğu gibi ağa gider ve önbelleğe alınmaz.
@@ -54,6 +57,11 @@ self.addEventListener('activate', (e) => {
       .then((adlar) => Promise.all(adlar.filter((a) => a.startsWith(ON_EK) && a !== KABUK).map((a) => caches.delete(a))))
       .then(() => self.clients.claim()),
   );
+});
+
+// Yeni sürüm bekliyorsa sayfa "Yenile" deyince beklemeyi bitirir (pwa.js gönderir). Başka mesaj yok sayılır.
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.tur === 'bekleme-bitir') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (e) => {

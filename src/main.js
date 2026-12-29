@@ -2228,4 +2228,10 @@ if (role === 'yazar' && history.some((s) => s.html.includes('src="data:image/'))
 }
 
 // Uygulama olarak kurulum: "Yeni belge" kısayolu, dosya ilişkilendirmesi ve kurulum düğmesi.
-pwaKur({ ac: openFile, yeni: () => actions.yeni(), say, dugme: document.getElementById('kur-dugme') });
+pwaKur({
+  ac: openFile,
+  yeni: () => actions.yeni(),
+  say,
+  dugme: document.getElementById('kur-dugme'),
+  surum: { kutu: document.getElementById('surum-bildirimi'), kaydet: () => saveNow(), depoKapali: () => store.kind === 'memory' },
+});
