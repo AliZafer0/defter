@@ -1844,6 +1844,8 @@ const actions = {
       const { belge, surum, gorsel } = backup.ozet;
       const eksik = backup.eksik.length ? ` ${backup.eksik.length} görsel depoda bulunamadı, yedekte yok.` : '';
       say(`Yedek indirildi: ${belge} belge, ${surum} sürüm, ${gorsel} görsel (${formatSize(new Blob([text]).size)}).${eksik}`);
+      try { localStorage.setItem(SON_YEDEK, String(Date.now())); } catch { /* özel kip */ }
+      yedekDurumGoster();
     } catch (err) {
       console.error(err);
       say('Yedek alınamadı. HTML olarak tek tek indirmeyi dene.');
@@ -1863,8 +1865,62 @@ for (const btn of document.querySelectorAll('[data-action]')) {
   btn.addEventListener('mousedown', (e) => {
     if (btn.closest('.arac')) e.preventDefault();
   });
-  btn.addEventListener('click', () => actions[btn.dataset.action]());
+  btn.addEventListener('click', () => {
+    if (btn.closest('#disa-menu')) disaMenu(false);
+    actions[btn.dataset.action]();
+  });
 }
+
+// "Dışa aktar" açılır menüsü: İndir (HTML), .md, .txt, Yazdır. Esc ya da dışarı tıklama kapatır; oklar düğmeler arasında gezer.
+const disaDugme = $('#disa-dugme');
+const disaListe = $('#disa-menu');
+function disaMenu(acik, odakla = false) {
+  disaListe.hidden = !acik;
+  disaDugme.setAttribute('aria-expanded', String(acik));
+  if (acik && odakla) disaListe.querySelector('button')?.focus();
+}
+disaDugme.addEventListener('click', () => disaMenu(disaListe.hidden, true));
+disaDugme.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); disaMenu(true, true); }
+});
+disaListe.addEventListener('keydown', (e) => {
+  const dugmeler = [...disaListe.querySelectorAll('button')];
+  const i = dugmeler.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); disaMenu(false); disaDugme.focus(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    dugmeler[(i + (e.key === 'ArrowDown' ? 1 : -1) + dugmeler.length) % dugmeler.length].focus();
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!disaListe.hidden && !e.target.closest('.acilir-kap')) disaMenu(false);
+});
+disaListe.addEventListener('focusout', (e) => {
+  if (!disaListe.hidden && e.relatedTarget && !e.relatedTarget.closest('.acilir-kap')) disaMenu(false);
+});
+
+// Yedek durumu: son "Tümünü yedekle" zamanı bu tarayıcıda tutulur (belge biçimine dokunmaz).
+const SON_YEDEK = 'defter:son-yedek';
+function yedekDurumGoster() {
+  const el = $('#yedek-durum');
+  let son = 0;
+  try { son = Number(localStorage.getItem(SON_YEDEK)) || 0; } catch { /* özel kip */ }
+  const enSonDegisiklik = Math.max(0, ...library.docs.map((d) => d.updated || 0));
+  const gun = son ? Math.floor((Date.now() - son) / 86_400_000) : null;
+  const ne = gun === null ? 'hiç alınmadı' : gun === 0 ? 'bugün' : gun === 1 ? 'dün' : `${gun} gün önce`;
+  const sonrasi = son && enSonDegisiklik > son;
+  el.textContent = `Son yedek: ${ne}${sonrasi ? ' · sonra değişiklik var' : ''}`;
+  el.classList.toggle('uyari', !son || (sonrasi && gun >= 7));
+  el.title = son ? new Date(son).toLocaleString('tr-TR') : 'Belgeler yalnız bu tarayıcıda duruyor. Tümünü yedekle ile bir kopya indir.';
+  el.hidden = false;
+}
+yedekDurumGoster();
+$('#kenar-dugme').addEventListener('click', yedekDurumGoster);
+
+// Kenar paneli ve ana hat, üst şerit ile araç çubuğunun gerçek yüksekliği kadar kısalır; alt düğmeleri alt çubuğun arkasında kalmaz.
+const ustYuk = () => document.documentElement.style.setProperty('--ust-yuk', `${$('.ust').offsetHeight + $('.arac-bolge').offsetHeight}px`);
+{ const ro = new ResizeObserver(ustYuk); ro.observe($('.ust')); ro.observe($('.arac-bolge')); }
+ustYuk();
 
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

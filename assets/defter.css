@@ -383,7 +383,7 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
   position: sticky;
   top: 45px;
   align-self: start;
-  height: calc(100vh - 45px - 34px);
+  height: calc(100vh - var(--ust-yuk, 45px) - 34px);
   padding: 14px 10px 10px 14px;
   border-right: 1px solid var(--cizgi);
   background: var(--panel);
@@ -486,7 +486,7 @@ dialog::backdrop { background: rgba(30, 20, 10, 0.35); }
   position: sticky;
   top: 45px;
   align-self: start;
-  height: calc(100vh - 45px - 34px);
+  height: calc(100vh - var(--ust-yuk, 45px) - 34px);
   padding: 14px 10px 10px 12px;
   border-left: 1px solid var(--cizgi);
   background: var(--panel);
@@ -692,3 +692,52 @@ body.odak #sayfa > * { transition: opacity 0.25s ease; }
   }
   body.yazdir-bolum-sayfa .sayfa > h1:not(:first-child) { break-before: page; }
 }
+
+/* ---------- Dışa aktar menüsü ---------- */
+.acilir-kap { position: relative; }
+.acilir-dugme span { font-size: 11px; color: var(--soluk); }
+.acilir-dugme[aria-expanded='true'] { background: var(--vurgu-acik); }
+.acilir {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 230px;
+  padding: 6px;
+  background: var(--kagit);
+  border: 1px solid var(--cizgi);
+  border-radius: 10px;
+  box-shadow: var(--golge);
+}
+.acilir[hidden] { display: none; }
+.dosya .acilir button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 10px; text-align: left; }
+.acilir small { color: var(--soluk); font-size: 12px; }
+.acilir kbd { font: 11px var(--mono); }
+
+/* ---------- Yedek durumu ---------- */
+.yedek-durum { margin: 0 8px 6px; font-size: 12px; color: var(--soluk); }
+.yedek-durum.uyari { color: var(--vurgu); }
+.yedek-durum.uyari::before { content: '●'; margin-right: 6px; font-size: 9px; vertical-align: 2px; }
+
+/* Yüksek kontrast isteyende odak modunun soluklaştırması kapanır */
+@media (prefers-contrast: more) { :root { --odak-soluk: 1; } }
+
+/* ---------- Telefon: yazma alanına yer aç ---------- */
+@media (max-width: 640px) {
+  body { grid-template-columns: minmax(0, 1fr); }
+  .ust { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 6px; padding: 6px 8px; }
+  .ust .baslik { grid-column: 2; font-size: 17px; }
+  .dosya { grid-column: 1 / -1; grid-row: 2; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 0 6px; }
+  .dosya::-webkit-scrollbar { display: none; }
+  .dosya > button, .acilir-dugme { flex: none; min-height: 36px; padding: 4px 9px; }
+  .acilir-kap { position: static; }
+  .acilir { position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); }
+  .arac { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px 6px; }
+  .arac::-webkit-scrollbar { display: none; }
+  .arac > * { flex: none; }
+  .arac button { min-width: 40px; height: 40px; }
+  .arac select { height: 38px; }
+  .sayfa { padding: 22px 18px 48px; }
+}
+.acilir-dugme { white-space: nowrap; }

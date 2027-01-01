@@ -28,10 +28,15 @@
       <button type="button" data-action="ac" title="HTML, Markdown ya da metin dosyası aç">Aç</button>
       <button type="button" data-action="sablon" title="Şablon ekle">Şablonlar</button>
       <button type="button" data-action="gecmis" title="Sürüm geçmişi (Ctrl+S ile sürüm kaydet)">Geçmiş</button>
-      <button type="button" data-action="html" title="HTML olarak indir">İndir</button>
-      <button type="button" data-action="md" title="Markdown olarak indir">.md</button>
-      <button type="button" data-action="txt" title="Düz metin olarak indir">.txt</button>
-      <button type="button" data-action="yazdir" title="Yazdır ya da PDF'e kaydet">Yazdır</button>
+      <div class="acilir-kap">
+        <button type="button" id="disa-dugme" class="acilir-dugme" aria-expanded="false" aria-controls="disa-menu" title="İndir ya da yazdır">Dışa aktar <span aria-hidden="true">▾</span></button>
+        <div class="acilir" id="disa-menu" role="group" aria-label="Dışa aktar" hidden>
+          <button type="button" data-action="html" title="HTML olarak indir">İndir <small>HTML · biçim korunur</small></button>
+          <button type="button" data-action="md" title="Markdown olarak indir">.md <small>Markdown</small></button>
+          <button type="button" data-action="txt" title="Düz metin olarak indir">.txt <small>Düz metin</small></button>
+          <button type="button" data-action="yazdir" title="Yazdır ya da PDF'e kaydet">Yazdır <small>ya da PDF <kbd data-mod>Ctrl</kbd>+<kbd>P</kbd></small></button>
+        </div>
+      </div>
       <button type="button" id="kur-dugme" hidden title="Defter'i bu cihaza uygulama olarak kur">Uygulama olarak kur</button>
       <button type="button" data-action="yardim" title="Yardım · kısayollar: Ctrl+/" aria-label="Yardım" aria-keyshortcuts="Control+/">?</button>
     </nav>
@@ -108,6 +113,7 @@
       <ul id="belge-listesi" class="belge-listesi"></ul>
       <p id="belge-yok" class="belge-yok" hidden></p>
       <div class="kenar-alt">
+        <p class="yedek-durum" id="yedek-durum" hidden></p>
         <button type="button" data-action="yedekle" class="kenar-yedek" title="Bütün belgeleri, sürümlerini ve görselleri tek dosyada indir">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
           Tümünü yedekle
@@ -300,7 +306,7 @@
       <p class="not">Defter beş dakikada bir kendiliğinden sürüm alır; <kbd>Ctrl</kbd>+<kbd>S</kbd> ile istediğin an alabilirsin. En son 30 sürüm bu tarayıcıda saklanır.</p>
       <div class="gecmis-ic">
         <ol class="surumler" id="surumler"></ol>
-        <div class="onizleme sayfa" id="onizleme" aria-label="Sürüm önizlemesi"><p class="not">Önizlemek için bir sürüm seç.</p></div>
+        <div class="onizleme sayfa" id="onizleme" role="region" tabindex="0" aria-label="Sürüm önizlemesi"><p class="not">Önizlemek için bir sürüm seç.</p></div>
       </div>
       <div class="dugmeler">
         <button type="button" id="surum-kaydet">Şimdi sürüm kaydet</button>
