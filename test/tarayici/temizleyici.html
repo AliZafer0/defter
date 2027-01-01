@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Defter · yapıştırma temizleyicisi XSS testleri</title>
+  <style>body{font:15px/1.5 system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem}li.ok{color:#256d3b}li.hata{color:#a3261b}pre{white-space:pre-wrap}iframe{width:1px;height:1px;border:0;position:absolute;left:-10px}</style>
+</head>
+<body>
+  <h1>Yapıştırma temizleyicisi: XSS vektörleri</h1>
+  <p>Her vektör (<code>test/xss-vektorleri.js</code>, yük <code>vur()</code> çağırır) önce <b>temizlenmeden</b> canlı bir belgeye konur: çalışanlar sayılır, böylece vektörlerin gerçekten tehlikeli olduğu görülür. Sonra <code>sanitize()</code> çıktısı aynı belgeye hem <code>innerHTML</code> ile hem de editörün yapıştırma yolu olan <code>execCommand('insertHTML')</code> ile konur; hiçbir yük çalışmamalı.
+     Ayrıca çıktının yapısı bağımsız bir izin listesine göre denetlenir, çıktı ikinci kez temizlenince ve yeniden ayrıştırılınca değişmemelidir (mXSS kararlılığı).
+     <code>npm start</code> ile aç: <code>http://localhost:8080/test/tarayici/temizleyici.html</code>.</p>
+  <ol id="sonuc"></ol>
+  <p id="ozet" data-durum="calisiyor">Çalışıyor…</p>
+  <script type="module">
+    import { sanitize } from '../../src/sanitize.js';
+    import { VEKTORLER, ZARARSIZ } from '../xss-vektorleri.js';
+
+    // Temizleyiciden bağımsız yazılmış izin listesi: temizleyici gevşerse bu sayfa yakalar.
+    const IZINLI = {
+      P: [], BR: [], HR: [], DIV: [], SPAN: ['class'], H1: [], H2: [], H3: [], H4: [],
+      STRONG: [], B: [], EM: [], I: [], U: [], S: [], STRIKE: [], SUB: [], SUP: [], MARK: [], KBD: [],
+      UL: [], OL: [], LI: [], BLOCKQUOTE: [], PRE: [], CODE: ['data-lang'], A: ['href', 'title', 'rel', 'target'],
+      IMG: ['src', 'alt', 'class'], TABLE: [], THEAD: [], TBODY: [], TR: [], TH: ['colspan', 'rowspan'], TD: ['colspan', 'rowspan'], FONT: [],
+    };
+    const HTML_NS = 'http://www.w3.org/1999/xhtml';
+    const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    function yapiDenetle(cikti) {
+      const sorunlar = [];
+      const t = document.createElement('template');
+      t.innerHTML = cikti;
+      const yurut = document.createTreeWalker(t.content, NodeFilter.SHOW_ALL);
+      for (let n = yurut.nextNode(); n; n = yurut.nextNode()) {
+        if (n.nodeType === Node.COMMENT_NODE) sorunlar.push('yorum düğümü');
+        if (n.nodeType !== Node.ELEMENT_NODE) continue;
+        if (n.namespaceURI !== HTML_NS) sorunlar.push(`yabancı ad alanı: ${n.namespaceURI}`);
+        const izin = IZINLI[n.tagName];
+        if (!izin) { sorunlar.push(`izinsiz etiket: ${n.tagName}`); continue; }
+        for (const a of n.attributes) {
+          if (a.name === 'style') {
+            if (/url\s*\(|expression|\\|@|behavior|binding|javascript|:\s*[^;]*:/i.test(a.value)) sorunlar.push(`tehlikeli stil: ${a.value}`);
+            continue;
+          }
+          if (!izin.includes(a.name)) sorunlar.push(`izinsiz öznitelik: ${n.tagName}[${a.name}]`);
+          if (a.name === 'href' && !/^(https?:|mailto:|#)/i.test(a.value.trim())) sorunlar.push(`href: ${a.value}`);
+          if (a.name === 'src' && !/^(data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$|https?:|gorsel:[0-9a-f]{64}$|blob:)/i.test(a.value.trim())) sorunlar.push(`src: ${a.value}`);
+          if (a.name === 'data-lang' && !/^[\w+#.-]{1,32}$/.test(a.value)) sorunlar.push(`data-lang: ${a.value}`);
+          if (a.name === 'class' && !a.value.split(/\s+/).every((c) => /^(tok-[ckns]|img-(left|center|right))$/.test(c))) sorunlar.push(`class: ${a.value}`);
+          if (a.name === 'target' && a.value !== '_blank') sorunlar.push(`target: ${a.value}`);
+          if (a.name === 'rel' && a.value !== 'noopener noreferrer') sorunlar.push(`rel: ${a.value}`);
+        }
+      }
+      // mXSS: çıktı yeniden ayrıştırılıp yazılınca ya da yeniden temizlenince değişmemeli
+      if (t.innerHTML !== cikti) sorunlar.push('yeniden ayrıştırınca değişiyor');
+      if (sanitize(cikti) !== cikti) sorunlar.push('ikinci temizlikte değişiyor');
+      return sorunlar;
+    }
+
+    // Aynı kökenli, betiği açık bir iç çerçeve: yükler burada gerçekten çalışabilir.
+    async function cerceve() {
+      const f = document.createElement('iframe');
+      document.body.append(f);
+      await new Promise((r) => { f.onload = r; f.srcdoc = '<!doctype html><body><div id="alan" contenteditable="true"></div></body>'; });
+      const calisan = new Set();
+      let simdiki = '';
+      f.contentWindow.vur = () => calisan.add(simdiki);
+      // Başvurular baştan alınır: DOM ezme vektörleri (ör. name=getElementById) belgenin yöntemlerini gölgeler.
+      const belge = f.contentDocument;
+      const alan = belge.getElementById('alan');
+      const yapistir = Document.prototype.execCommand;
+      return {
+        async koy(ad, html, yol) {
+          simdiki = ad;
+          alan.innerHTML = '';
+          if (yol === 'yapistir') {
+            alan.focus();
+            yapistir.call(belge, 'insertHTML', false, html || '<br>');
+          } else alan.innerHTML = html;
+          await bekle(60); // onerror, onload, ontoggle, animasyon olayları
+          const cocuklar = [...alan.querySelectorAll('iframe')];
+          if (cocuklar.length) await bekle(150);
+          return calisan.has(ad);
+        },
+        calisan, kaldir: () => f.remove(),
+      };
+    }
+
+    const out = document.getElementById('sonuc');
+    let fail = 0;
+    const yaz = (ok, metin) => {
+      const li = document.createElement('li');
+      li.className = ok ? 'ok' : 'hata';
+      li.textContent = metin;
+      out.append(li);
+      if (!ok) fail++;
+    };
+
+    const ham = await cerceve();
+    for (const [ad, html] of VEKTORLER) await ham.koy(ad, html, 'innerHTML');
+    const hamCalisan = [...ham.calisan];
+    ham.kaldir();
+
+    const temiz = await cerceve();
+    const temizYapistir = await cerceve();
+    for (const [ad, html] of VEKTORLER) {
+      let cikti;
+      try {
+        cikti = sanitize(html);
+      } catch (e) {
+        yaz(false, `${ad}: temizleyici hata verdi: ${e.message}`);
+        continue;
+      }
+      const sorunlar = yapiDenetle(cikti);
+      if (await temiz.koy(ad, cikti, 'innerHTML')) sorunlar.push('temizlenmiş çıktı innerHTML ile ÇALIŞTI');
+      if (await temizYapistir.koy(ad, cikti, 'yapistir')) sorunlar.push('temizlenmiş çıktı yapıştırma yolunda ÇALIŞTI');
+      if (Object.hasOwn(ZARARSIZ, ad) && cikti !== ZARARSIZ[ad]) sorunlar.push(`zararsız içerik bozuldu: ${cikti}`);
+      yaz(!sorunlar.length, `${ad}${hamCalisan.includes(ad) ? ' (temizlenmeden çalışıyor)' : ''}: ${sorunlar.length ? sorunlar.join('; ') : 'temiz'}`);
+    }
+    await bekle(300); // geç gelen olaylar
+    const gec = [...temiz.calisan, ...temizYapistir.calisan];
+    if (gec.length) yaz(false, `geç çalışan yükler: ${gec.join(', ')}`);
+    temiz.kaldir();
+    temizYapistir.kaldir();
+
+    // Vektörlerin gerçekten tehlikeli olduğunu göster: temizlenmeden en az birkaç tanesi çalışmalı.
+    yaz(hamCalisan.length >= 10, `temizlenmeden çalışan vektör: ${hamCalisan.length} / ${VEKTORLER.length}`);
+
+    const ozet = document.getElementById('ozet');
+    const toplam = VEKTORLER.length + 1;
+    ozet.textContent = fail ? `${fail} / ${toplam} denetim başarısız.` : `${toplam} denetimin hepsi geçti. Temizlenmeden ${hamCalisan.length} vektör çalıştı, temizlendikten sonra hiçbiri.`;
+    ozet.dataset.durum = fail ? 'hata' : 'tamam';
+    ozet.dataset.ham = String(hamCalisan.length);
+  </script>
+</body>
+</html>

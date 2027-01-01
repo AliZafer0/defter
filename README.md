@@ -68,7 +68,7 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
   - **Yalnız kendi kapsamı:** Yalnız Defter'in dizinine giden GET isteklerine karışır. Belgedeki dış görseller (`https:`) olduğu gibi ağa gider ve önbelleğe alınmaz; yazılanlar hiçbir yere gönderilmez.
   - **Yalnız HTTPS'te** kaydedilir. Yerel geliştirmede (`http://localhost`) kaydedilmez ki düzenlenen dosyalar önbellekten eski hâliyle gelmesin. Gizli pencere ya da kapalı depolama yüzünden kayıt başarısız olursa Defter yine çalışır, yalnız ağ olmadan açılmaz.
   - **Testler** ([`test/sw.test.js`](test/sw.test.js)) service worker'ı sahte bir ortamda çalıştırır: kurulum listesi (yeni modül listeye eklenmezse test düşer), eski önbelleklerin silinmesi, bağlantı yokken, yanıt gecikince ve sunucu hatasında kabuk, dış ve kapsam dışı isteklere karışmama; yeni sürümde bekleme, bildirim, sessiz geçiş, başka sekmenin devreye alması, aralıklı denetim ve Yenile sırası (önce kayıt).
-- **Temizleyici:** Dışarıdan giren her HTML (yapıştırma, dosya açma, depodan okuma, sürüm önizlemesi) [`src/sanitize.js`](src/sanitize.js) içindeki izin listesinden geçer. Betikler, olay öznitelikleri, `javascript:` bağlantıları, iframe ve gömülü nesneler atılır; stillerden yalnız renk, boyut ve hizalama gibi zararsız özellikler kalır.
+- **Temizleyici:** Dışarıdan giren her HTML (yapıştırma, dosya açma, depodan okuma, sürüm önizlemesi) [`src/sanitize.js`](src/sanitize.js) içindeki izin listesinden geçer. Betikler, olay öznitelikleri, `javascript:` bağlantıları, iframe ve gömülü nesneler atılır; stillerden yalnız renk, boyut ve hizalama gibi zararsız özellikler kalır. Temizleyici 104 XSS vektörüyle gerçek tarayıcıda sınanır ([`test/xss-vektorleri.js`](test/xss-vektorleri.js), [`test/tarayici/temizleyici.html`](test/tarayici/temizleyici.html)): olay öznitelikleri, bağlantı şemalarının kodlanmış biçimleri, SVG/MathML, gömülü belgeler, CSS ve ayrıştırıcı farklarına dayanan (mXSS) vektörler. Temizlenmeden 29'u canlı belgede çalışır, temizlendikten sonra `innerHTML` ile de yapıştırma yolu (`insertHTML`) ile de hiçbiri çalışmaz. Çıktı bağımsız bir izin listesine göre denetlenir; ikinci kez temizlenince ve yeniden ayrıştırılınca değişmez.
 - **Bul-değiştir:** Arama HTML'de değil metin düğümlerinde yapılır; etiketlere ve özniteliklere hiç dokunulmaz. Bir paragrafın (başlığın, liste maddesinin, tablo hücresinin) metin düğümleri tek bir "koşu" metninde birleştirilir, eşleşme orada aranır ve düğümlere geri bölünür (`src/find.js`: `textRuns`, `runMatches`). Böylece `ka<b>lem</b>` içinde "kalem" bulunur. Blok sınırı, satır sonu ve görsel koşuyu keser; eşleşme onları aşmaz. Tek değiştirme tarayıcının yazma komutuyla yapılır (<kbd>Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır). Tümünü değiştirmede yeni metin eşleşmenin ilk parçasının biçimini alır, öteki parçalardaki bölüm silinir, içi boşalan biçim etiketleri kaldırılır (`applyEdits`). Büyük/küçük harfe duyarsız aramada metin ve aranan, uzunluğu koruyan Türkçe katlamayla karşılaştırılır (`foldTr`); düzenli ifade grupları katlanmış metinde bulunup özgün metinden okunur. Eşleşmeler CSS Custom Highlight API ile boyanır.
 - **Güvenli geri dönüş:** Riskli işlemlerden (tümünü değiştir, sürüme dönme) önce kendiliğinden sürüm alınır; yeni belge ve dosya açma açık belgeye dokunmaz, ayrı bir belge açar.
 - **Depo:** Belge ve sürümler [`src/storage.js`](src/storage.js) üzerinden saklanır. Bu katman tarayıcıdaki en iyi depoyu seçer: önce IndexedDB (yüzlerce MB, değerler JSON'a çevrilmeden saklanır), açılamazsa `localStorage`, o da kapalıysa bellek. Bellekte kalınca Defter, yazılanların sayfa kapanınca silineceğini söyler. Editör hangi deponun çalıştığını bilmez, üçü de aynı sözleşmeyi uygular. Önceki sürümün `localStorage`'daki verisi ilk açılışta IndexedDB'ye taşınır: her değer yazıldıktan sonra geri okunup karşılaştırılır, eski kopya yedek olarak silinmez.
@@ -125,7 +125,7 @@ defter/
 │  ├─ tabs.js          sekmeler arası tek yazar: Web Locks kilidi, BroadcastChannel haberleri, devralma
 │  └─ templates.js     şablonlar
 ├─ docs/sorunlar.md    bilinen sorunlar ve test eksikleri
-├─ test/               node:test birim testleri, buyuk-belge.js (performans belgesi üreteci); tarayici/ gerçek tarayıcıda IndexedDB testleri
+├─ test/               node:test birim testleri, buyuk-belge.js (performans belgesi üreteci), xss-vektorleri.js; tarayici/ gerçek tarayıcıda IndexedDB ve temizleyici testleri
 │  └─ gidis-donus.test.js  Markdown gidiş-dönüş: örnek derlem, 400 rastgele belgede sabit nokta, 500 kaçırma denemesi
 └─ CHANGELOG.md        sürüm geçmişi
 ```
@@ -139,6 +139,7 @@ npm start          # python3 -m http.server 8080 → http://localhost:8080
 npm test           # node --test (Node 20+)
 GD_AYRINTI=hata.jsonl npm test  # gidiş-dönüş hatalarının ayrıntısı dosyaya
 # IndexedDB testleri tarayıcıda: http://localhost:8080/test/tarayici/depo.html
+# Temizleyici XSS testleri:     http://localhost:8080/test/tarayici/temizleyici.html
 ```
 
 ## Emek

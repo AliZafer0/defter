@@ -18,6 +18,8 @@ const ALLOWED = {
 const STYLES = new Set(['color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'text-align', 'width']);
 const CLASSES = /^(tok-[ckns]|img-(left|center|right))$/;
 const SAFE_URL = /^(https?:|mailto:|#)/i;
+// Kod bloğunun dili Markdown'a çit bilgisi olarak yazılır: ters tırnak ya da satır sonu çiti kırar.
+const LANG = /^[\w+#.-]{1,32}$/;
 // gorsel:<sha256> depodaki görsel (images.js), blob: editörde gösterilen hali (yalnız aynı köken açabilir).
 const SAFE_IMG = /^(data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$|https?:|gorsel:[0-9a-f]{64}$|blob:)/i;
 
@@ -62,6 +64,7 @@ function cleanNode(node) {
       }
       if (keep && name === 'href') keep = SAFE_URL.test(attr.value.trim());
       if (keep && name === 'src') keep = SAFE_IMG.test(attr.value.trim());
+      if (keep && name === 'data-lang') keep = LANG.test(attr.value);
       if (keep && name === 'class') {
         const cls = attr.value.split(/\s+/).filter((c) => CLASSES.test(c)).join(' ');
         if (cls) child.setAttribute('class', cls);

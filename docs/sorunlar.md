@@ -27,5 +27,5 @@ v0.1.0 kod incelemesinde bulunanlar (7 Aralık 2026). Her madde düzeltildiğind
 
 ## Test eksikleri
 
-- [ ] `sanitize.js` için test yok. En kritik modül bu; Node'da `DOMParser` olmadığı için tarayıcıda çalışan bir test sayfası ya da başsız tarayıcı testi gerekiyor. Bilinen XSS vektörleri (olay öznitelikleri, `javascript:` bağlantıları, SVG, `srcdoc`, stil içinde `url()`) tek tek denenmeli.
+- [x] `sanitize.js` için test yok. *(Kapandı: `test/tarayici/temizleyici.html` 104 vektörü gerçek tarayıcıda çalıştırır, `test/temizleyici.test.js` listeyi denetler.)* En kritik modül bu; Node'da `DOMParser` olmadığı için tarayıcıda çalışan bir test sayfası ya da başsız tarayıcı testi gerekiyor. Bilinen XSS vektörleri (olay öznitelikleri, `javascript:` bağlantıları, SVG, `srcdoc`, stil içinde `url()`) tek tek denenmeli.
 - [ ] `templates.js` için test yok (her şablonun temizleyiciden değişmeden geçtiği denetlenmeli).

@@ -250,7 +250,7 @@ function block(el, ctx) {
     }
     case 'PRE': {
       const code = el.childNodes.length === 1 && tag(el.childNodes[0]) === 'CODE' ? el.childNodes[0] : el;
-      const lang = attr(code, 'data-lang');
+      const lang = attr(code, 'data-lang').replace(/[^\w+#.-]/g, '').slice(0, 32); // çiti kırabilecek her şey atılır
       const text = el.textContent.replace(/\n$/, '');
       const fence = '`'.repeat(Math.max(3, longestRun(text, '`') + 1));
       return [`${fence}${lang && lang !== 'kod' ? lang : ''}\n${text}\n${fence}`];
