@@ -78,8 +78,22 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 - **Markdown:** [`src/markdown.js`](src/markdown.js) editörün temizlenmiş HTML'ini CommonMark'a çevirir; tablolar ve üstü çizili GFM biçiminde yazılır. Düzenleme komutlarının ürettiği stilli `span`'lar da kalın, eğik ve üstü çizili sayılır. Metindeki `*`, `[`, `<`, satır başındaki `#`, `-`, `1.` gibi işaretler kaçırılır, sözcük içindeki `_` olduğu gibi kalır. Kod bloğunun çiti içerikteki en uzun ters tırnak dizisinden uzun seçilir. Satır kırılması ters bölüyle (`\`) yazılır. Altı çizili, işaretli ve alt/üst simge satır içi HTML olarak korunur; birleşik hücreli tablo HTML tablosu olarak yazılır. Renk, yazı boyutu, hizalama gibi karşılığı olmayan biçimler atılır ve indirme bildiriminde sayılır. Görseller veri adresi olarak gömülür. Dönüştürücü DOM'un yalnız küçük bir kısmını kullanır; Node testleri onu hafif bir ağaçla çalıştırır.
 - **Markdown içe aktarma:** [`src/markdown-oku.js`](src/markdown-oku.js) bağımlılıksız bir CommonMark ayrıştırıcısıdır. İki geçişte çalışır: önce bloklar (başlık, setext, paragraf, alıntı, sıkı/gevşek ve iç içe listeler, çitli ve girintili kod, ayraç, HTML blokları, GFM tabloları) ayrılır ve `[ad]: adres` tanımları toplanır; sonra satır içi öğeler, tanımların tamamı bilinerek çözülür. Vurgu CommonMark'ın ayraç yığını algoritmasıyla işlenir: `foo**bar**baz` kalın olur, `snake_case_word` olmaz, `5 * 3` çarpma kalır. Bağlantı içinde bağlantı açılmaz; kaynak, kısayol ve otomatik bağlantılar, çıplak `https://`/`www.` adresleri (sondaki noktalama ve kapanmayan parantez hariç) tanınır. Görev kutuları ☐/☑ işaretine, 5. ve 6. düzey başlıklar 4. düzeye döner; göreli görsel yolları tarayıcıda açılamadığı için yerine adı yazılır ve açılış bildiriminde sayılır. YAML ön bilgisindeki `title:` ya da baştaki 1. düzey başlık belgenin adı olur. Çıktı editöre girmeden `sanitize()`'dan geçer: `<script>` ve `javascript:` bağlantıları atılır. Defter'in kendi Markdown çıktısı aynı yapıya geri okunur.
 - **Kod renklendirici:** Tek bir düzenli ifadeyle yorumları, metinleri, sayıları ve sözcükleri ayırır, çıktıyı kaçışlı HTML olarak üretir ([`src/highlight.js`](src/highlight.js)).
+- **Büyük belgeler:** Defter 100 bin sözcüklük (yaklaşık 670 KB HTML, 540 başlık, 70 kod bloğu, 25 tablo) bir belgeyle sınandı. [`test/buyuk-belge.js`](test/buyuk-belge.js) bu belgeyi tohumdan üretir. Aşağıdaki değerler 2 çekirdekli, yüklü bir sunucuda başsız Chromium 153 ile ölçüldü; masaüstünde daha kısadır.
+
+  | İşlem | Önce | Sonra |
+  |---|---|---|
+  | Tuş → ekrana çizim, ortanca / en kötü | 110 / 219 ms | 57 / 93 ms |
+  | Yazarken 50 ms'yi aşan görev (40 tuşta) | 43 | 0 |
+  | "deniz" araması (1795 sonuç) | 327 ms | 101 ms |
+  | Açılış (depodan okuma, temizleme, çizim) | 0,7–1,3 s | aynı |
+  | Kayıt ve sürüm (duraklamadan sonra) | uzun görev yok | aynı |
+
+  İki darboğaz giderildi:
+  - **Sayım.** Her tuşta belgenin bütün metni yeniden sayılıyordu (55 ms). `sayici()` satır önbellekli bir sayıcıdır: yalnız değişen satırları sayar, sonucu `say()` ile birebir aynıdır. Sayım yine de uzun sürüyorsa her karede değil, yazarken en çok 300 ms'de bir yapılır.
+  - **Arama.** Türkçe büyük/küçük harf katlaması karakter karakter yapılıyordu (247 ms). `foldTr` artık metni bir kerede katlar; uzunluk değişirse ya da bağlama duyarlı Σ varsa eski yola düşer. 500 rastgele dizgede iki yolun aynı sonucu verdiği sınanır.
+
+  [`test/performans.test.js`](test/performans.test.js) saf işlevleri (sayım, arama, Markdown dışa ve içe aktarma, ana hat, kod renklendirme, sürüm geçmişi) 25 bin ve 100 bin sözcükte çalıştırır. Süre dört katı civarında artmalıdır; on katı aşarsa test düşer. Karesel bir algoritma bu artışı on altı kata çıkarır. Önbellekli sayımın tek satırlık değişiklikte ilk sayımdan çok kısa sürdüğü de denetlenir.
 - **Sınırlar:**
-  - Birden fazla biçim parçasına bölünmüş metin (yarısı kalın bir sözcük gibi) tek eşleşme sayılmaz.
   - IndexedDB'nin kotası geniştir, ama tarayıcı yer daralınca site verisini silebilir. Defter bunu önlemek için kalıcı depo izni ister (`navigator.storage.persist`). Yine de önemli belgeleri **İndir** ile yedekle. IndexedDB açılamayan tarayıcılarda depo `localStorage`'a, yani yaklaşık 5 MB'a düşer.
 
 ## Yapı
@@ -111,7 +125,7 @@ defter/
 │  ├─ tabs.js          sekmeler arası tek yazar: Web Locks kilidi, BroadcastChannel haberleri, devralma
 │  └─ templates.js     şablonlar
 ├─ docs/sorunlar.md    bilinen sorunlar ve test eksikleri
-├─ test/               node:test birim testleri; tarayici/ gerçek tarayıcıda IndexedDB testleri
+├─ test/               node:test birim testleri, buyuk-belge.js (performans belgesi üreteci); tarayici/ gerçek tarayıcıda IndexedDB testleri
 │  └─ gidis-donus.test.js  Markdown gidiş-dönüş: örnek derlem, 400 rastgele belgede sabit nokta, 500 kaçırma denemesi
 └─ CHANGELOG.md        sürüm geçmişi
 ```

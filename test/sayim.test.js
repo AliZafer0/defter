@@ -83,3 +83,27 @@ test('hedef kaydı: bozuk girdi yok sayılır, silinen belgeler temizlenir', () 
   assert.deepEqual(Object.keys(p), ['a']);
   assert.equal({}.x, undefined);
 });
+
+test('sayici: önbellekli sayım her düzenlemede say() ile aynı', async () => {
+  const { say: tam, sayici } = await import('../src/sayim.js');
+  const sayac = sayici();
+  let t = 11;
+  const r = () => (t = (t * 1103515245 + 12345) >>> 0) / 2 ** 32;
+  const parcalar = ['Ali\'nin', 'e-posta', '3.14', 'kalem', '—', '...', 'İstanbul.', 'Ne?', 'evet!', '😀', ' ', '\t', '\r\n', '\n', '\n\n', '"alıntı."', 'ş'];
+  let metin = '';
+  for (let n = 0; n < 400; n++) {
+    // rastgele düzenleme: ekle, sil ya da satır kopyala
+    const k = r();
+    if (k < 0.6 || !metin) {
+      const yer = Math.floor(r() * (metin.length + 1));
+      metin = metin.slice(0, yer) + parcalar[Math.floor(r() * parcalar.length)] + metin.slice(yer);
+    } else if (k < 0.85) {
+      const a = Math.floor(r() * metin.length);
+      metin = metin.slice(0, a) + metin.slice(a + 1 + Math.floor(r() * 5));
+    } else {
+      metin += `\n${metin.split('\n')[0]}`; // aynı satır iki kez: önbellek aynı satırı iki kez saymalı
+    }
+    assert.deepEqual(sayac(metin), tam(metin), JSON.stringify(metin.slice(0, 80)));
+  }
+  assert.deepEqual(sayac(''), tam(''));
+});

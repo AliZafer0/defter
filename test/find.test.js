@@ -88,3 +88,17 @@ test('runMatches: biçime bölünmüş sözcük bulunur, paragraf sınırı aş�
   const tam = textRuns(root).flatMap((r) => runMatches(r, buildPattern('kalem', { wholeWord: true })));
   assert.equal(tam.length, 0, '"kalemlik" tam sözcük değil');
 });
+
+test('foldTr: hızlı yol karakter karakter katlamayla birebir aynı', async () => {
+  const { foldTr, foldTrYavas } = await import('../src/find.js');
+  const ornek = ['İSTANBUL ırmak IRMAK iğde', 'ΟΔΟΣ Σ σ ς', 'I\u0307', 'i\u0307İ', 'ǅ ǈ Ǳ', '😀 Ä ẞ ß', 'ΑΣ ΣΑ', '\u0130\u0049\u0131\u0069', ''];
+  // rastgele karakter yağmuru: ASCII, Türkçe, Yunanca, birleşenler, vekil çiftler
+  const havuz = [...'AaIıİiŞşĞğÜüÖöÇç ΣσςΑα\u0307\u0301😀ẞßǅ-.,\n'];
+  let t = 7;
+  const r = () => (t = (t * 1103515245 + 12345) >>> 0) / 2 ** 32;
+  for (let n = 0; n < 500; n++) ornek.push(Array.from({ length: 1 + Math.floor(r() * 30) }, () => havuz[Math.floor(r() * havuz.length)]).join(''));
+  for (const s of ornek) {
+    assert.equal(foldTr(s), foldTrYavas(s), JSON.stringify(s));
+    assert.equal(foldTr(s).length, s.length);
+  }
+});

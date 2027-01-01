@@ -24,7 +24,7 @@ import { anaHat, gorunur, etkinBaslik, blokBasligi, bolumTasi, baslikMetni, imza
 import { tercihOku, daktiloKaydir, blokSirasi, solukKurali } from './odak.js';
 import { kisayolAra, birlesimMetni, tusAdi, macMi, yardimTusuMu } from './kisayollar.js';
 import { aracCubugu } from './arac-cubugu.js';
-import { say as sayim, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
+import { say as sayim, sayici, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
 import { pwaKur } from './pwa.js';
 import { yazdirAyarlari, sayfaKurali, govdeSiniflari, pdfAdi } from './yazdir.js';
 
@@ -297,15 +297,24 @@ function sayimPenceresiAc() {
   sayimPencere.showModal();
 }
 
-/** Sayımı bir sonraki karede yapar: her tuşta innerText okumak büyük belgede pahalı. */
+/** Satır önbellekli sayıcı: yazarken yalnız değişen satırlar yeniden sayılır (sayim.js). */
+const belgeSayimi = sayici();
+let sayimSuresi = 0;
+/**
+ * Sayımı bir sonraki karede yapar. Sayım uzun sürüyorsa (çok büyük belge: innerText ve satır bölme birkaç
+ * milisaniye) her karede değil, yazarken en çok 300 ms'de bir yapılır; böylece tuş ile ekran arası kısalır.
+ */
 function updateCount() {
   if (sayimKare) return;
-  sayimKare = requestAnimationFrame(() => {
+  const say = () => {
     sayimKare = 0;
-    sonSayim = sayim(editor.innerText || '');
+    const bas = performance.now();
+    sonSayim = belgeSayimi(editor.innerText || '');
+    sayimSuresi = performance.now() - bas;
     if (!oturumBasi.has(docId)) oturumBasi.set(docId, sonSayim.sozcuk);
     sayimGoster();
-  });
+  };
+  sayimKare = sayimSuresi > 8 ? setTimeout(say, 300) : requestAnimationFrame(say);
   anaHatPlanla();
 }
 

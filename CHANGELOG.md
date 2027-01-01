@@ -4,12 +4,17 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 ## [Yayımlanmadı]
 
+### Değişti
+
+- Büyük belgede yazma ve arama hızlandı (100 bin sözcükte tuştan ekrana ortanca 110 → 57 ms, yazarken uzun görev 43 → 0; arama 327 → 101 ms). `sayim.js`: `sayici()` satır önbellekli sayıcı, `say()` satır toplamı olarak yeniden yazıldı (sonuç aynı); sayım uzun sürüyorsa yazarken en çok 300 ms'de bir yapılır. `find.js`: `foldTr` metni bir kerede katlar, gerektiğinde karakter karakter yola (`foldTrYavas`) düşer.
+
 ### Güvenlik
 
 - Tablo düzenleme: yeniden yazılan tablo HTML'i `sanitize()`'dan geçer; hiza değeri yalnız `left`, `center`, `right`, `justify` olabilir.
 
 ### Eklendi
 
+- Performans sınaması: `test/buyuk-belge.js` tohumdan 100 bin sözcüklük belge üretir (başlıklar, biçimli paragraflar, listeler, alıntılar, kod blokları, tablolar). `test/performans.test.js` sayım, arama, Markdown, ana hat, kod renklendirme ve sürüm geçmişinin 25 bin → 100 bin sözcükte doğrusal kaldığını (10 kattan az), önbellekli sayımın düzenlemede ilk sayımdan çok kısa sürdüğünü denetler. `sayici` için 400 rastgele düzenlemede, `foldTr` için 509 dizgede başvuru işleviyle eşitlik testi. README'de ölçümler ("Büyük belgeler").
 - Yazdırma ve PDF çıktısı (`src/yazdir.js`, 7 test). **Yazdır** önce ayar penceresi açar: kâğıt (A4, A5, Letter), yön, kenar boşluğu (dar/normal/geniş), belge başlığı, sayfa numarası (`@page` alt orta kutusu, "1 / 3"), http/https/mailto bağlantılarının adresi ve 1. düzey başlıkta yeni sayfa. Seçimler `defter:yazdir` anahtarında saklanır, `Ctrl+P` (`beforeprint`) aynı ayarları uygular. Saklanan değer güvenilmez sayılır: CSS'e giden her değer sabit tablodan seçilir, bilinmeyen anahtar ve değer atılır, başlık yalnız `textContent` ile yazılır. Dinamik `@page` kuralı `adoptedStyleSheets` ile eklenir. Yazdırma stili koyu temayı ezer (beyaz kâğıt, açık kod zemini, koyulaştırılmış kod renkleri), başlıktan sonra sayfa kırılmaz, tablo satırı bölünmez, tablo başlığı her sayfada tekrar eder. PDF'in önerilen adı başlıktan kurulur; denetim ve yön karakterleri, `\ / : * ? " < > |` ayıklanır (`pdfAdi`). Chromium'da A4, A5 yatay ve oynanmış tercihle PDF üretilip sayfa boyutu, başlık, numara ve bağlantı adresleri denetlendi.
 - Yeni sürüm bildirimi: yeni service worker beklemeye geçince sağ altta "Defter'in yeni sürümü hazır" kutusu çıkar. **Yenile** belgeyi kaydeder, beklemeyi bitirir (`{ tur: 'bekleme-bitir' }` mesajı, `skipWaiting`) ve sayfayı yeniden yükler; **Sonra** kapatır. Sayfa zaten yeni sürümse geçiş sessiz olur. Başka sekmenin devreye aldığı sürüm de bildirilir. Uzun açık sekme, görünürken en çok 30 dakikada bir yayındaki `index.html`'den sürümü okur. Depo kapalıysa önce yedek uyarısı verilir. `pwa.js`: `surumAl`, `yayinSurumu`, `guncellemeIzle`, `bildirimKur`. 7 test; canlıda eski sürümden yeni sürüme geçiş, yazılan metin korunarak denendi.
 - Bağlantısız açılma: `sw.js` service worker'ı uygulama kabuğunu sürüm adlı önbelleğe alır. Sayfa önce ağdan istenir, bağlantı yoksa (ya da 4 saniyede yanıt gelmez, sunucu hata verirse) önbellekteki kabuk açılır; modüller ve stil önbellekten gelir. Sürüm, service worker adresinin `?v=` ekinden okunur; yayın betiği eki yazar, yeni yayın eski önbellekleri siler. Yalnız Defter'in kapsamındaki GET isteklerine karışılır, dış görseller önbelleğe alınmaz. Kayıt yalnız HTTPS'te (`pwa.js`: `swKaydet`, `swUygun`); bağlantı kopunca ve gelince duyurulur (`baglantiIzle`). 10 test.

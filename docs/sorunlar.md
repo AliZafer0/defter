@@ -20,9 +20,10 @@ v0.1.0 kod incelemesinde bulunanlar (7 Aralık 2026). Her madde düzeltildiğind
 
 ## Bilinen sınırlar (yol haritasında)
 
-- [ ] Biçimlere bölünmüş metinde (örneğin yarısı kalın bir sözcük) bul-değiştir eşleşmiyor (Faz 03).
-- [ ] Tek belge; belge listesi yok (Faz 01).
-- [ ] Markdown içe ve dışa aktarma yok (Faz 02).
+- [x] Biçimlere bölünmüş metinde (örneğin yarısı kalın bir sözcük) bul-değiştir eşleşmiyor (Faz 03). Çözüldü: metin koşuları (`textRuns`, `runMatches`).
+- [x] Tek belge; belge listesi yok (Faz 01). Çözüldü: `documents.js`, kenar çubuğu.
+- [x] Markdown içe ve dışa aktarma yok (Faz 02). Çözüldü: `markdown.js`, `markdown-oku.js`.
+- [ ] **Büyük belgede açılış.** 100 bin sözcüklük belge açılırken tarayıcı bütün belgenin yerleşimini bir kez hesaplar: 0,4–0,8 saniyelik tek bir uzun görev. Yazarken takılma yok (README, "Büyük belgeler"). Bloklara `content-visibility: auto` vermek yazmayı biraz daha hızlandırıyor (tuş → ekran ortancası 57 → 41 ms), ama yazdırmayı, kaydırma çubuğunu ve ana hattın konum hesabını etkileyebileceği için alınmadı.
 
 ## Test eksikleri
 
