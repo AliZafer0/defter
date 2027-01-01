@@ -121,6 +121,7 @@
     <div id="kenar-perde" class="kenar-perde" hidden></div>
     <main class="masa">
       <div class="kagit" id="kagit">
+        <div id="yazdir-baslik" class="yazdir-baslik" aria-hidden="true"></div>
         <div id="sayfa" class="sayfa" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Belge" aria-describedby="sayfa-ipucu"></div>
         <p id="sayfa-ipucu" class="gizli">Biçimlendirme araçlarına geçmek için Alt+F10, bütün kısayollar için Ctrl+/.</p>
         <div class="gorsel-bar" id="gorsel-bar" hidden role="toolbar" aria-label="Görsel">
@@ -320,6 +321,29 @@
       <progress id="hedef-ilerleme" max="1" value="0" hidden aria-label="Hedefe ilerleme"></progress>
       <p class="not" id="hedef-not">Hedef yalnız bu belge içindir ve bu tarayıcıda saklanır. Boş bırakırsan hedef kapanır. Okuma süresi dakikada 200, sesli okuma 130 sözcükle hesaplanır.</p>
       <div class="dugmeler"><button value="kapat" class="ana">Tamam</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="yazdir" aria-labelledby="yazdir-pencere-baslik">
+    <form method="dialog" class="pencere">
+      <h2 id="yazdir-pencere-baslik">Yazdır ya da PDF'e kaydet</h2>
+      <div class="yazdir-secim">
+        <label>Kâğıt
+          <select id="yazdir-kagit"><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option></select>
+        </label>
+        <label>Yön
+          <select id="yazdir-yon"><option value="dikey">Dikey</option><option value="yatay">Yatay</option></select>
+        </label>
+        <label>Kenar boşluğu
+          <select id="yazdir-kenar"><option value="dar">Dar (12 mm)</option><option value="normal">Normal (20 mm)</option><option value="genis">Geniş (28 mm)</option></select>
+        </label>
+      </div>
+      <label class="kutu"><input type="checkbox" id="yazdir-baslik-goster"> Belge adını ilk sayfanın üstüne yaz</label>
+      <label class="kutu"><input type="checkbox" id="yazdir-sayfano"> Sayfa numarası (Chrome ve Edge)</label>
+      <label class="kutu"><input type="checkbox" id="yazdir-adresler"> Bağlantıların adresini metnin yanında göster</label>
+      <label class="kutu"><input type="checkbox" id="yazdir-bolum"> Her 1. düzey başlığı yeni sayfada başlat</label>
+      <p class="not">PDF için yazıcı olarak <b>PDF olarak kaydet</b>i seç; dosya adı belge adından gelir. Tarayıcının eklediği tarih ve adres satırlarını yazdırma penceresindeki <b>Üstbilgi ve altbilgi</b> seçeneğiyle kapatabilirsin. Seçimler bu tarayıcıda saklanır; <kbd data-mod>Ctrl</kbd>+<kbd>P</kbd> da aynı ayarlarla yazdırır.</p>
+      <div class="dugmeler"><button value="iptal">Vazgeç</button><button value="yazdir" class="ana">Yazdır</button></div>
     </form>
   </dialog>
 

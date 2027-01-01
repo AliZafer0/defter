@@ -26,6 +26,7 @@ import { kisayolAra, birlesimMetni, tusAdi, macMi, yardimTusuMu } from './kisayo
 import { aracCubugu } from './arac-cubugu.js';
 import { say as sayim, sozcukSay, sure, sureMetni, hedefDurumu, ozet, hedefleriOku, hedefYaz, sayi, KONUSMA_HIZI } from './sayim.js';
 import { pwaKur } from './pwa.js';
+import { yazdirAyarlari, sayfaKurali, govdeSiniflari, pdfAdi } from './yazdir.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const editor = $('#sayfa');
@@ -655,6 +656,43 @@ editor.addEventListener('blur', () => refreshCode(true));
 titleInput.addEventListener('input', () => {
   document.title = titleInput.value ? `${titleInput.value} · Defter` : 'Defter';
   changed();
+});
+
+// ---------- Yazdırma ----------
+// Seçimler (kâğıt, kenar, sayfa numarası…) saklanır ve her yazdırmadan önce uygulanır: Yazdır düğmesi de
+// tarayıcının Ctrl+P'si de aynı yoldan geçer. @page kuralı oluşturulmuş bir stil sayfasına yazılır; CSS'e
+// giden her değer src/yazdir.js'te izin listesinden seçilir, belge adı yalnız textContent ile girer.
+const YAZDIR_TERCIH = 'defter:yazdir';
+const yazdirStili = (() => {
+  if ('adoptedStyleSheets' in Document.prototype && 'replaceSync' in CSSStyleSheet.prototype) {
+    const sayfa = new CSSStyleSheet();
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sayfa];
+    return (css) => sayfa.replaceSync(css);
+  }
+  const stil = document.head.appendChild(document.createElement('style'));
+  return (css) => { stil.textContent = css; };
+})();
+function yazdirTercihi() {
+  try { return yazdirAyarlari(localStorage.getItem(YAZDIR_TERCIH)); } catch { return yazdirAyarlari(null); }
+}
+function yazdirTercihiKaydet(a) {
+  try { localStorage.setItem(YAZDIR_TERCIH, JSON.stringify(a)); } catch { /* özel kip: bu oturumda varsayılanlar */ }
+}
+const YAZDIR_SINIFLARI = ['yazdir-adresler', 'yazdir-bolum-sayfa'];
+addEventListener('beforeprint', () => {
+  const a = yazdirTercihi();
+  refreshCode(true);
+  yazdirStili(sayfaKurali(a));
+  document.body.classList.remove(...YAZDIR_SINIFLARI);
+  document.body.classList.add(...govdeSiniflari(a));
+  const ad = titleInput.value.trim();
+  $('#yazdir-baslik').textContent = a.baslik ? ad : '';
+  document.title = pdfAdi(ad); // "PDF olarak kaydet" dosya adını buradan önerir
+});
+addEventListener('afterprint', () => {
+  document.body.classList.remove(...YAZDIR_SINIFLARI);
+  $('#yazdir-baslik').textContent = '';
+  document.title = titleInput.value ? `${titleInput.value} · Defter` : 'Defter';
 });
 
 // ---------- Pencereler ----------
@@ -1758,8 +1796,28 @@ const actions = {
     say('Metin indirildi.');
   },
   yazdir() {
-    refreshCode(true);
-    print();
+    const a = yazdirTercihi();
+    $('#yazdir-kagit').value = a.kagit;
+    $('#yazdir-yon').value = a.yon;
+    $('#yazdir-kenar').value = a.kenar;
+    $('#yazdir-baslik-goster').checked = a.baslik;
+    $('#yazdir-sayfano').checked = a.sayfaNo;
+    $('#yazdir-adresler').checked = a.adresler;
+    $('#yazdir-bolum').checked = a.bolumSayfa;
+    openDialog('yazdir', (v) => {
+      if (v !== 'yazdir') return;
+      yazdirTercihiKaydet(yazdirAyarlari({
+        kagit: $('#yazdir-kagit').value,
+        yon: $('#yazdir-yon').value,
+        kenar: $('#yazdir-kenar').value,
+        baslik: $('#yazdir-baslik-goster').checked,
+        sayfaNo: $('#yazdir-sayfano').checked,
+        adresler: $('#yazdir-adresler').checked,
+        bolumSayfa: $('#yazdir-bolum').checked,
+      }));
+      // Pencere ekrandan kalksın, sonra yazdırma penceresi açılsın (yoksa çıktıda arka plan perdesi kalabilir).
+      requestAnimationFrame(() => setTimeout(() => print(), 0));
+    });
   },
   geriyukle() {
     if (!readOnly()) $('#yedek-dosya').click();

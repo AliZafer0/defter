@@ -37,6 +37,7 @@ Kurulum gerektirmeyen sade bir yazı defteri: tek bir HTML sayfası ve birkaç E
 - **Otomatik kayıt ve sürüm geçmişi:** her değişiklik bir saniye içinde kaydedilir. Beş dakikada bir kendiliğinden, `Ctrl+S` ile istediğin an sürüm alınır; son 30 sürüm önizlenip geri yüklenebilir.
 - **Görseller:** düğmeyle, sürükle-bırakla ya da yapıştırarak; büyük görseller 1600 piksele küçültülür, tıklayınca hizalama ve genişlik seçenekleri çıkar. Görseller belgeden ayrı saklanır: sürüm geçmişi şişmez, aynı görsel bir kez yer kaplar.
 - **Dosya:** HTML, Markdown ya da düz metin olarak indir; HTML, Markdown ya da metin dosyası aç; yazdır ya da PDF'e kaydet.
+- **Yazdırma ve PDF:** **Yazdır** düğmesi önce küçük bir pencere açar: kâğıt (A4, A5, Letter), yön, kenar boşluğu, üstte belge başlığı, altta "sayfa / toplam" numarası, bağlantı adreslerini metnin yanına yazma ve her 1. düzey başlığı yeni sayfadan başlatma. Seçimler hatırlanır; `Ctrl+P` de bunları kullanır. Koyu temada da çıktı beyaz kâğıda siyah mürekkeptir; kod blokları açık zeminli, tablo başlığı her sayfada tekrar eder. PDF dosyasının önerilen adı belge başlığından gelir.
 - **Yedek:** **Tümünü yedekle** bütün belgeleri, sürüm geçmişlerini ve görselleri tek bir JSON dosyasına indirir. Tarayıcı verisini silmeden ya da cihaz değiştirmeden önce al. **Yedekten yükle** (ya da **Aç** ile seçilen yedek) iki yolla geri yükler: **Ekle** buradaki belgelere dokunmaz, burada da olup içeriği farklı belgeyi "(yedekten)" adıyla ayrıca ekler, aynısını atlar. **Değiştir** buradaki belgeleri yedektekilerle değiştirir, yedekte olmayanları siler; önce o anki hâlin yedeğini indirmeyi önerir. Yedekteki HTML yeniden süzülür, görseller içerikten yeniden kimlik alır, bozuk kayıtlar atlanıp sayılır.
 - **Koyu tema:** sistem ayarına uyar.
 
@@ -106,6 +107,7 @@ defter/
 │  ├─ markdown-oku.js  Markdown → HTML (CommonMark ayrıştırıcı, GFM uzantıları)
 │  ├─ yedek.js         tek dosyada yedek ve geri yükleme: belgeler, sürümler, görseller (JSON)
 │  ├─ storage.js       depo katmanı: IndexedDB, localStorage, bellek; eski veriyi taşıma
+│  ├─ yazdir.js        yazdırma ayarları: izin listesiyle @page kuralı, gövde sınıfları, PDF adı (saf işlevler)
 │  ├─ tabs.js          sekmeler arası tek yazar: Web Locks kilidi, BroadcastChannel haberleri, devralma
 │  └─ templates.js     şablonlar
 ├─ docs/sorunlar.md    bilinen sorunlar ve test eksikleri

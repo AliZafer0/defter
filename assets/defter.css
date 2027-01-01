@@ -638,3 +638,57 @@ body.odak #sayfa > * { transition: opacity 0.25s ease; }
 .gorsel-bar .grup { display: inline-flex; gap: 2px; padding-right: 4px; margin-right: 2px; border-right: 1px solid var(--cizgi); }
 .gorsel-bar button[aria-pressed='true'] { background: var(--vurgu-acik); color: var(--vurgu); }
 .pencere .not { margin: 4px 0 0; font-size: 13px; color: var(--soluk); }
+
+/* ---------- Yazdırma ve PDF ----------
+   @page kuralı (kâğıt, yön, kenar, sayfa numarası) yazdırmadan hemen önce src/yazdir.js'ten gelir.
+   Buradakiler seçimden bağımsız: beyaz kâğıt, siyah mürekkep ve sayfa kırılma kuralları. */
+.yazdir-secim { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.yazdir-baslik { display: none; }
+@media print {
+  :root {
+    color-scheme: light; /* koyu temada da kâğıt kenarı beyaz kalsın */
+    --masa: #fff; --kagit: #fff; --murekkep: #000; --soluk: #444; --cizgi: #bbb; --vurgu: #000;
+    --vurgu-acik: #eee; --panel: #f2f2f2;
+    --kod-zemin: #f4f2ee; --kod-yazi: #1d1a16;
+  }
+  html, body, .masa, .kagit { background: #fff !important; color: #000 !important; }
+  .yazdir-baslik:not(:empty) {
+    display: block;
+    margin: 0 0 8mm;
+    padding-bottom: 3mm;
+    border-bottom: 0.5pt solid #999;
+    font: 700 20pt/1.25 var(--serif);
+    color: #000;
+    break-after: avoid;
+  }
+  .sayfa { font-size: 11.5pt; line-height: 1.5; orphans: 3; widows: 3; }
+  .sayfa h1, .sayfa h2, .sayfa h3 { color: #000; break-after: avoid; break-inside: avoid; }
+  .sayfa p, .sayfa li, .sayfa blockquote { break-inside: avoid-page; }
+  .sayfa img { max-width: 100% !important; max-height: 240mm; break-inside: avoid; }
+  .sayfa pre {
+    border: 0.5pt solid #ccc;
+    border-radius: 3px;
+    font-size: 9.5pt;
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .tok-k { color: #8a3b00; }
+  .tok-s { color: #2f6b1a; }
+  .tok-c { color: #6b6257; }
+  .tok-n { color: #7a5a00; }
+  .sayfa table { border-collapse: collapse; }
+  .sayfa thead { display: table-header-group; } /* başlık satırı her sayfada tekrar eder */
+  .sayfa tr { break-inside: avoid; }
+  .sayfa a { color: #000; text-decoration: underline; }
+  body.yazdir-adresler .sayfa a[href^="http://"]::after,
+  body.yazdir-adresler .sayfa a[href^="https://"]::after,
+  body.yazdir-adresler .sayfa a[href^="mailto:"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    color: #444;
+    overflow-wrap: anywhere;
+  }
+  body.yazdir-bolum-sayfa .sayfa > h1:not(:first-child) { break-before: page; }
+}

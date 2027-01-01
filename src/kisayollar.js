@@ -13,6 +13,7 @@ export const GRUPLAR = [
       { tus: [['Mod', 'Z']], is: 'Geri al' },
       { tus: [['Mod', 'Y'], ['Mod', 'Shift', 'Z']], is: 'Yinele' },
       { tus: [['Mod', 'S']], is: 'Şimdi kaydet ve sürüm al' },
+      { tus: [['Mod', 'P']], is: 'Yazdır ya da PDF\'e kaydet (Yazdır penceresindeki son seçimlerle)' },
     ],
   },
   {

@@ -27,7 +27,7 @@ const SURUMLU = [
   'src/anahat.js', 'src/arac-cubugu.js', 'src/documents.js', 'src/find.js', 'src/highlight.js', 'src/history.js',
   'src/images.js', 'src/kisayollar.js', 'src/main.js', 'src/markdown-oku.js', 'src/markdown.js', 'src/odak.js',
   'src/pwa.js', 'src/sanitize.js', 'src/sayim.js', 'src/sidebar.js', 'src/storage.js', 'src/tablo.js',
-  'src/tabs.js', 'src/templates.js', 'src/yedek.js',
+  'src/tabs.js', 'src/templates.js', 'src/yazdir.js', 'src/yedek.js',
 ];
 
 /** Eksiz istenen dosyalar. */
