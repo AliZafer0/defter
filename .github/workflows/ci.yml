@@ -47,7 +47,7 @@ jobs:
           EKRAN_DIZINI: ${{ runner.temp }}/ekran
         run: npm run test:tarayici
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ekran-goruntuleri
           path: ${{ runner.temp }}/ekran
