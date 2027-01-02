@@ -17,6 +17,12 @@ export function addSnapshot(list, { title, html, at = Date.now(), auto = false, 
   return [snap, ...list].slice(0, max);
 }
 
+/**
+ * Sürüm kimliği biçimi. Kimlik yalnız bu karakterlerden oluşur; dışarıdan gelen (yedek dosyası, eski depo)
+ * kimlik buna uymuyorsa yenisi verilir. Arayüz kimliği yine de HTML'e değil DOM özelliğine yazar.
+ */
+export const SURUM_KIMLIGI = /^[A-Za-z0-9_-]{1,40}$/;
+
 export const removeSnapshot = (list, id) => list.filter((s) => s.id !== id);
 
 /** HTML'den kabaca sözcük ve karakter sayısı (etiketler sayılmaz). */

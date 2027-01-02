@@ -17,6 +17,7 @@
 
 import { blobToDataUrl, dataUrlToBlob, mapSources, referencedIds, REF } from './images.js';
 import { cleanTitle } from './documents.js';
+import { SURUM_KIMLIGI } from './history.js';
 
 export const BICIM = 'defter-yedek';
 export const SURUM = 1;
@@ -99,6 +100,17 @@ export function formatSize(bytes) {
 const ID = /^[a-z0-9]{6,32}$/;
 const SHA = /^[0-9a-f]{64}$/;
 const MAX_HTML = 20 * 1024 * 1024;
+/**
+ * Yedekteki sürüm kimliği: biçime uyuyor ve belgede tekse olduğu gibi kalır (eski yedekler değişmeden döner),
+ * yoksa zamandan yeni kimlik üretilir. Kimlik arayüzde öznitelik değeri olarak kullanıldığından biçim dışı
+ * (tırnak, açılı ayraç, boşluk…) hiçbir değer içeri alınmaz.
+ */
+function surumKimligi(s, j, kimlikler) {
+  let id = typeof s.id === 'string' && SURUM_KIMLIGI.test(s.id) && !kimlikler.has(s.id) ? s.id : `${s.at.toString(36)}-y${j}`;
+  while (kimlikler.has(id)) id += 'y';
+  kimlikler.add(id);
+  return id;
+}
 const sayi = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 /**
@@ -124,6 +136,7 @@ export function readBackup(text) {
     const ok = d && typeof d === 'object' && ID.test(d.id) && typeof d.html === 'string' && d.html.length <= MAX_HTML && !ids.has(d.id);
     if (!ok) return warnings.push(`${i + 1}. belge bozuk, atlandı.`);
     ids.add(d.id);
+    const kimlikler = new Set();
     const history = (Array.isArray(d.history) ? d.history : []).filter(
       (s) => s && typeof s === 'object' && typeof s.html === 'string' && s.html.length <= MAX_HTML && sayi(s.at),
     );
@@ -135,8 +148,8 @@ export function readBackup(text) {
       html: d.html,
       created,
       updated: sayi(d.updated) ? d.updated : created,
-      history: history.map((s) => ({
-        id: typeof s.id === 'string' ? s.id.slice(0, 40) : `${s.at.toString(36)}-y`,
+      history: history.map((s, j) => ({
+        id: surumKimligi(s, j, kimlikler),
         at: s.at,
         title: cleanTitle(typeof s.title === 'string' ? s.title : ''),
         html: s.html,

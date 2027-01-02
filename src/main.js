@@ -1095,14 +1095,31 @@ function renderHistory() {
     list.innerHTML = '<li class="not">Henüz sürüm yok.</li>';
     return;
   }
-  list.innerHTML = history
-    .map((s) => {
+  // Sürüm kimliği ve başlık dışarıdan (yedek dosyası) gelmiş olabilir: HTML dizgesi kurulmaz, DOM özelliğine yazılır.
+  list.replaceChildren(
+    ...history.map((s) => {
       const words = sozcukSay(new DOMParser().parseFromString(s.html, 'text/html').body.textContent || '');
-      return `<li><button type="button" data-surum="${s.id}" aria-pressed="${s.id === previewId}">
-        <b>${formatTime(s.at)}</b><span>${escapeHtml(s.title || 'Adsız belge')} · ${words} sözcük${s.label ? ` · ${escapeHtml(s.label)}` : s.auto ? '' : ' · elle'}</span>
-      </button><button type="button" class="sil" data-sil="${s.id}" title="Bu sürümü sil" aria-label="Sürümü sil">✕</button></li>`;
-    })
-    .join('');
+      const li = document.createElement('li');
+      const sec = document.createElement('button');
+      sec.type = 'button';
+      sec.dataset.surum = String(s.id);
+      sec.setAttribute('aria-pressed', String(s.id === previewId));
+      const zaman = document.createElement('b');
+      zaman.textContent = formatTime(s.at);
+      const bilgi = document.createElement('span');
+      bilgi.textContent = `${s.title || 'Adsız belge'} · ${words} sözcük${s.label ? ` · ${s.label}` : s.auto ? '' : ' · elle'}`;
+      sec.append(zaman, bilgi);
+      const sil = document.createElement('button');
+      sil.type = 'button';
+      sil.className = 'sil';
+      sil.dataset.sil = String(s.id);
+      sil.title = 'Bu sürümü sil';
+      sil.setAttribute('aria-label', 'Sürümü sil');
+      sil.textContent = '✕';
+      li.append(sec, sil);
+      return li;
+    }),
+  );
 }
 $('#surumler').addEventListener('click', (e) => {
   const del = e.target.closest('[data-sil]');
