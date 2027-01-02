@@ -125,6 +125,7 @@ defter/
 │  ├─ tabs.js          sekmeler arası tek yazar: Web Locks kilidi, BroadcastChannel haberleri, devralma
 │  └─ templates.js     şablonlar
 ├─ docs/sorunlar.md    bilinen sorunlar ve test eksikleri
+├─ docs/GUVENLIK.md    CSP, yedek dosyası denetimi, düzenli ifade (ReDoS) koruması
 ├─ test/               node:test birim testleri, buyuk-belge.js (performans belgesi üreteci), xss-vektorleri.js; tarayici/ gerçek tarayıcıda IndexedDB ve temizleyici testleri
 │  └─ gidis-donus.test.js  Markdown gidiş-dönüş: örnek derlem, 400 rastgele belgede sabit nokta, 500 kaçırma denemesi
 └─ CHANGELOG.md        sürüm geçmişi
@@ -138,6 +139,7 @@ cd defter
 npm start          # python3 -m http.server 8080 → http://localhost:8080
 npm test           # node --test (Node 20+)
 GD_AYRINTI=hata.jsonl npm test  # gidiş-dönüş hatalarının ayrıntısı dosyaya
+CHROME_BIN=/usr/bin/chromium npm run test:tarayici  # başsız Chromium: XSS, ReDoS, klavye, service worker, telefon görünümü
 # IndexedDB testleri tarayıcıda: http://localhost:8080/test/tarayici/depo.html
 # Temizleyici XSS testleri:     http://localhost:8080/test/tarayici/temizleyici.html
 ```
