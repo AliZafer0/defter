@@ -48,6 +48,12 @@ async function uygulama(secenek = {}) {
   return s;
 }
 const temiz = (s, ad) => esit(s.hatalar, [], `${ad}: konsol/ağ hatası`);
+// Yeni Chrome sürümleri, sanitize() içindeki DOMParser belgesine sayfanın CSP'sini miras verir ve
+// o (betiksiz, tarayıcı bağlamı olmayan) belgede ayrıştırılan olay özniteliklerini "engellendi" diye günlüğe yazar.
+// Yalnız bu kaynaktan gelen satır içi işleyici raporu ayıklanır; işleyicinin CSP olmadan da çalışmadığı
+// aşağıdaki "DOMParser ayrıştırması CSP olmadan da yük çalıştırmaz" testiyle ayrıca kanıtlanır.
+const CSP_AYRISTIRMA = /^security: Executing inline event handler violates .* \S+\/src\/sanitize\.js$/s;
+const temizCsp = (s, ad) => esit(s.hatalar.filter((h) => !CSP_AYRISTIRMA.test(h)), [], `${ad}: konsol/ağ hatası`);
 
 for (const [ad, secenek] of [
   ['masaüstü 1440×900', { genislik: 1440, yukseklik: 900 }],
@@ -78,6 +84,25 @@ for (const [ad, sayfa] of [
     await s.kapat();
   });
 }
+
+await t.dene('DOMParser ayrıştırması CSP olmadan da yük çalıştırmaz (sanitize girdisi)', async () => {
+  const s = await tarayici.sayfa();
+  // /test/ altı CSP'sizdir: tarayıcının kendisi engellemediğinde de ayrıştırma belgesinde işleyici çalışmamalı
+  await s.git(`${ADRES}/test/tarayici/temizleyici.html`);
+  const sonuc = await s.js(`(async () => {
+    window.vuruldu = 0; window.vur = () => window.vuruldu++;
+    const { sanitize } = await import('/src/sanitize.js');
+    const yukler = ['<img src=x onerror=vur()>', '<svg onload=vur()>', '<svg><animate onbegin=vur() attributeName=x dur=1s>',
+      '<video><source onerror=vur()>', '<details open ontoggle=vur()>', '<body onload=vur()>', '<iframe srcdoc="<img src=x onerror=parent.vur()>">',
+      '<object data=x onerror=vur()>', '<input autofocus onfocus=vur()>', '<style onload=vur()></style>', '<marquee onstart=vur()>'];
+    const cikti = yukler.map((y) => sanitize(y));
+    await new Promise((r) => setTimeout(r, 1500));
+    return { vuruldu: window.vuruldu, olay: cikti.filter((c) => /\\son\\w+=/i.test(c)) };
+  })()`);
+  esit(sonuc.vuruldu, 0, 'ayrıştırma belgesinde yük çalıştı');
+  esit(sonuc.olay, [], 'temizlenmiş çıktıda olay özniteliği kaldı');
+  await s.kapat();
+});
 
 await t.dene('kötü niyetli yedek: sürüm kimliği ve başlıktaki yük çalışmaz, liste bozulmaz', async () => {
   const s = await uygulama();
@@ -125,7 +150,7 @@ await t.dene('kötü niyetli yedek: sürüm kimliği ve başlıktaki yük çalı
   dogru(durum.kimlik.includes('lq1x2y3z-ab12'), 'eski geçerli kimlik korunmadı');
   if (EKRAN) await s.ekran(join(EKRAN, 'defter-kotu-yedek-gecmis.png'));
   // img src=x önizlemede süzülür ama tarayıcı kırık görsel isteği yapmamalı; yine de 404 olursa hatayı ayır
-  temiz(s, 'kötü yedek');
+  temizCsp(s, 'kötü yedek');
   await s.kapat();
 });
 
