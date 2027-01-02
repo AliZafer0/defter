@@ -11,6 +11,7 @@
   "scripts": {
     "start": "python3 -m http.server 8080",
     "test": "node --test test/*.test.js",
+    "test:tarayici": "node test/tarayici/calistir.mjs",
     "check": "for f in src/*.js; do node --check \"$f\" || exit 1; done"
   }
 }

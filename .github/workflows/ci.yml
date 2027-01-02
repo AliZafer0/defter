@@ -2,19 +2,53 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, arayuz-2027]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: birim testleri (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - run: npm run check
       - run: npm test
+
+  tarayici:
+    name: gerçek tarayıcı (Chromium)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Chrome ve axe-core
+        run: |
+          google-chrome --version
+          # axe-core yalnız test için indirilir; uygulama bağımlılıksız kalır. npm pack kayıt bütünlüğünü denetler.
+          mkdir -p "$RUNNER_TEMP/axe" && cd "$RUNNER_TEMP/axe"
+          npm pack axe-core@4.10.3 --silent
+          tar -xzf axe-core-4.10.3.tgz
+          echo "AXE_JS=$RUNNER_TEMP/axe/package/axe.min.js" >> "$GITHUB_ENV"
+      - name: XSS, ReDoS, klavye, service worker, telefon görünümü
+        env:
+          CHROME_BIN: google-chrome
+          EKRAN_DIZINI: ${{ runner.temp }}/ekran
+        run: npm run test:tarayici
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ekran-goruntuleri
+          path: ${{ runner.temp }}/ekran
+          if-no-files-found: ignore
