@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Sunucu CSP göndermese de (ör. düz statik barındırma) aynı sınırlar geçerli olsun. frame-ancestors meta ile
+       verilemez; onu sunucu üstbilgisi sağlar (docs/GUVENLIK.md). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Defter</title>
   <meta name="description" content="Tarayıcıda çalışan, bağımlılıksız zengin metin editörü: şablonlar, kod vurgulama, bul-değiştir, otomatik kayıt ve sürüm geçmişi.">
   <meta name="color-scheme" content="light dark">
