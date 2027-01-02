@@ -5,7 +5,7 @@
 
 import { sanitize } from './sanitize.js';
 import { highlight, escapeHtml } from './highlight.js';
-import { applyEdits, buildPattern, expandReplacement, runMatches, textRuns } from './find.js';
+import { applyEdits, buildPattern, expandReplacement, ifadeRiski, runMatches, textRuns } from './find.js';
 import { addSnapshot, removeSnapshot, formatTime } from './history.js';
 import { TEMPLATES } from './templates.js';
 import { openStore, createMemoryStore } from './storage.js';
@@ -1490,16 +1490,72 @@ const hitRange = (h) => {
   return r;
 };
 const hitAlive = (h) => h.parts.every((p) => p.node.isConnected && p.end <= p.node.data.length);
+// ReDoS koruması, ikinci katman: düzenli ifade ana iş parçacığında çalışmadan önce aynı metinlerde süre sınırlı bir
+// işçide (src/ifade-isci.js) denenir. Süre aşılırsa işçi sonlandırılır ve ifade bu belgede aranmaz; sekme donmaz.
+// Sonuç sorgu, seçenekler ve belge metni için saklanır; metin değişince yeniden denenir.
+const IFADE_SURESI = 1500;
+const deneme = { anahtar: null, durum: null, isci: null, zaman: 0, kimlik: 0 };
+function ifadeDenendi() {
+  if (!$('#bul-ifade').checked) return true;
+  const sorgu = $('#bul-metin').value;
+  const secenek = { caseSensitive: $('#bul-harf').checked, wholeWord: $('#bul-sozcuk').checked, regex: true };
+  const metinler = textRuns(editor).map((run) => run.map((n) => n.data).join(''));
+  const anahtar = `${JSON.stringify([sorgu, secenek])}\u0000${metinler.join('\u0001')}`;
+  if (deneme.anahtar === anahtar) return deneme.durum === 'tamam';
+  deneme.isci?.terminate();
+  clearTimeout(deneme.zaman);
+  deneme.anahtar = anahtar;
+  deneme.durum = 'bekliyor';
+  const kimlik = ++deneme.kimlik;
+  const bitir = (durum) => {
+    if (deneme.kimlik !== kimlik) return;
+    clearTimeout(deneme.zaman);
+    deneme.isci?.terminate();
+    deneme.isci = null;
+    deneme.durum = durum;
+    if (durum === 'tamam') computeHits(true);
+    else {
+      paintHits();
+      if (durum === 'yavas') say('Bu ifade bu belgede çok yavaş çalışıyor; sayfa donmasın diye aranmadı.');
+    }
+  };
+  let isci;
+  try {
+    // yayında modül adresleri sürüm eki taşır (?v=…); işçi de aynı sürümle istenir, service worker önbellekten verir
+    isci = new Worker(new URL(`./ifade-isci.js${new URL(import.meta.url).search}`, import.meta.url), { type: 'module' });
+  } catch {
+    deneme.durum = 'hata';
+    return false;
+  }
+  deneme.isci = isci;
+  deneme.zaman = setTimeout(() => bitir('yavas'), IFADE_SURESI);
+  isci.onmessage = (e) => e.data?.kimlik === kimlik && bitir('tamam');
+  isci.onerror = () => bitir('hata');
+  isci.postMessage({ kimlik, sorgu, secenek, metinler });
+  return false;
+}
 function computeHits(keepIndex = false) {
   const p = findPattern();
   find.hits = [];
-  if (p) for (const run of textRuns(editor)) find.hits.push(...runMatches(run, p));
+  if (p && ifadeDenendi()) for (const run of textRuns(editor)) find.hits.push(...runMatches(run, p));
   find.cur = find.hits.length ? (keepIndex ? Math.min(Math.max(find.cur, 0), find.hits.length - 1) : -1) : -1;
   paintHits();
 }
 function paintHits() {
   const q = $('#bul-metin').value;
   $('#bul-sayi').textContent = !q ? '' : find.hits.length ? `${find.cur + 1 || '–'}/${find.hits.length}` : findPattern() ? '0' : '!';
+  // geçersiz ya da yavaş (ReDoS) ifadede nedeni göster
+  const ifade = q && $('#bul-ifade').checked;
+  const risk = ifade ? ifadeRiski(q) : null;
+  const durum = ifade && !risk && findPattern() ? deneme.durum : null;
+  if (durum === 'bekliyor') $('#bul-sayi').textContent = '…';
+  else if (durum === 'yavas' || durum === 'hata') $('#bul-sayi').textContent = '!';
+  $('#bul-sayi').title =
+    risk ||
+    (durum === 'bekliyor' ? 'İfade deneniyor…' : '') ||
+    (durum === 'yavas' ? 'Bu ifade bu belgede çok yavaş çalışıyor; sayfa donmasın diye aranmadı. Daha dar bir ifade dene.' : '') ||
+    (durum === 'hata' ? 'İfade denenemedi; aranmadı.' : '') ||
+    (q && !find.hits.length && !findPattern() ? 'Geçersiz ifade.' : '');
   if (!hasHighlights) return;
   CSS.highlights.set('bul', new Highlight(...find.hits.map(hitRange)));
   if (find.cur >= 0) CSS.highlights.set('bul-secili', new Highlight(hitRange(find.hits[find.cur])));
@@ -1547,6 +1603,7 @@ function replaceAll() {
   if (readOnly()) return;
   const p = findPattern();
   if (!p) return;
+  if (!ifadeDenendi()) return say(deneme.durum === 'bekliyor' ? 'İfade deneniyor; birazdan yeniden dene.' : 'Bu ifade çok yavaş çalıştığı için değiştirme yapılmadı.');
   const replacement = $('#bul-yeni').value;
   const regex = $('#bul-ifade').checked;
   snapshot('tümünü değiştirmeden önce');

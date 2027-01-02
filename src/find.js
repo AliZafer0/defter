@@ -30,6 +30,104 @@ export function foldTrYavas(s) {
   return out;
 }
 
+// ---------- Düzenli ifade güvenliği (ReDoS) ----------
+//
+// Kullanıcının yazdığı ifade editörün ana iş parçacığında çalışır; "(a+)+$" gibi iç içe yineleyiciler geri izlemeyi
+// üstel büyütür ve sekmeyi dondurur. Arama başlamadan ifade taranır, bu kalıplar çalıştırılmadan reddedilir:
+//  - sınırsız yineleyicinin (*, +, {n,}) uygulandığı grup içinde yineleyici ya da seçenek (|) varsa: (a+)+, (a|aa)*
+//  - aynı kapsamda dört ya da daha çok sınırsız yineleyici art arda: .*.*.*.*x (polinom patlama)
+//  - çok uzun ifade (IFADE_SINIRI karakter)
+// Sınırlı yineleyici (?, {0,3}) ve karakter sınıfı ([ab]+) serbesttir; çoğu gerçek arama etkilenmez.
+
+export const IFADE_SINIRI = 300;
+
+/**
+ * İfadenin çalıştırılması güvenli mi? Güvensizse nedenini döndürür, güvenliyse null.
+ * @param {string} source
+ * @returns {string | null}
+ */
+export function ifadeRiski(source) {
+  if (source.length > IFADE_SINIRI) return `İfade çok uzun (en çok ${IFADE_SINIRI} karakter).`;
+  // her grup: içinde yineleyici var mı, seçenek var mı, sınırsız yineleyici sayısı
+  const yigin = [{ yineleyici: false, secenek: false, sinirsiz: 0 }];
+  let sonAtom = null; // son okunan atom: { grup?: {...} }
+  let i = 0;
+  const ust = () => yigin[yigin.length - 1];
+  while (i < source.length) {
+    const c = source[i];
+    if (c === '\\') {
+      i += source[i + 1] === 'p' || source[i + 1] === 'P' ? source.indexOf('}', i) + 1 || source.length : 2;
+      sonAtom = {};
+      continue;
+    }
+    if (c === '[') {
+      i++;
+      if (source[i] === '^') i++;
+      if (source[i] === ']') i++;
+      while (i < source.length && source[i] !== ']') i += source[i] === '\\' ? 2 : 1;
+      i++;
+      sonAtom = {};
+      continue;
+    }
+    if (c === '(') {
+      yigin.push({ yineleyici: false, secenek: false, sinirsiz: 0 });
+      i++;
+      if (source[i] === '?') {
+        // (?: (?= (?! (?<= (?<! (?<ad>
+        i++;
+        if (source[i] === '<' && source[i + 1] !== '=' && source[i + 1] !== '!') i = source.indexOf('>', i) + 1 || source.length;
+        else i++;
+      }
+      sonAtom = null;
+      continue;
+    }
+    if (c === ')') {
+      const g = yigin.length > 1 ? yigin.pop() : ust();
+      ust().yineleyici ||= g.yineleyici;
+      ust().secenek ||= g.secenek;
+      sonAtom = { grup: g };
+      i++;
+      continue;
+    }
+    if (c === '|') {
+      ust().secenek = true;
+      ust().sinirsiz = 0;
+      sonAtom = null;
+      i++;
+      continue;
+    }
+    let sinirsiz = null;
+    let uzunluk = 1;
+    if (c === '*' || c === '+') sinirsiz = true;
+    else if (c === '?') sinirsiz = false;
+    else if (c === '{') {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(source.slice(i));
+      if (m) {
+        sinirsiz = m[2] !== undefined && (m[3] === '' || Number(m[3]) > 100);
+        uzunluk = m[0].length;
+      }
+    }
+    if (sinirsiz === null) {
+      sonAtom = {};
+      i++;
+      continue;
+    }
+    const niceleyici = source.slice(i, i + uzunluk);
+    i += uzunluk;
+    if (source[i] === '?') i++; // tembel
+    const g = sonAtom?.grup;
+    // {12} gibi sayılı yineleme de içi yineleyicili grubu katlar: (.*a){12} polinom derecesini 12 yapar
+    const birdenFazla = sinirsiz || (c === '{' && !/^\{[01](,[01]?)?\}$/.test(niceleyici));
+    if (birdenFazla && g && (g.yineleyici || (sinirsiz && g.secenek))) {
+      return 'İfade iç içe yineleyici içeriyor ( (a+)+ ya da (a|b)* gibi); çok yavaş çalışabileceği için aranmadı.';
+    }
+    ust().yineleyici = true;
+    if (sinirsiz && ++ust().sinirsiz >= 4) return 'İfadede art arda çok fazla sınırsız yineleyici var; çok yavaş çalışabileceği için aranmadı.';
+    sonAtom = null;
+  }
+  return null;
+}
+
 /**
  * Arama kalıbı. `regex` seçilmezse aranan metin olduğu gibi aranır. Geçersiz ifadede null döner.
  * Büyük/küçük harfe duyarsız aramada metin de kalıp da Türkçe kurallarla katlanır (kalıbın `katla` özelliği):
@@ -38,6 +136,7 @@ export function foldTrYavas(s) {
 export function buildPattern(query, { caseSensitive = false, wholeWord = false, regex = false } = {}) {
   if (!query) return null;
   let source = regex ? query : escapeRegExp(caseSensitive ? query : foldTr(query));
+  if (regex && ifadeRiski(source)) return null;
   if (wholeWord) source = `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])`;
   try {
     // düzenli ifadenin kendisi katlanamaz (\W, \S gibi kaçışlar bozulur); onun yerine i bayrağı
