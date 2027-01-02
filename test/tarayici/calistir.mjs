@@ -37,8 +37,8 @@ await new Promise((r) => sunucu.listen(0, '127.0.0.1', r));
 const ADRES = `http://127.0.0.1:${sunucu.address().port}`;
 const gecici = mkdtempSync(join(tmpdir(), 'defter-t-'));
 
-const t = calistirici();
 const tarayici = await tarayiciAc();
+const t = calistirici({ sonra: () => tarayici.acikSayfalariKapat() });
 
 async function uygulama(secenek = {}) {
   const s = await tarayici.sayfa(secenek);

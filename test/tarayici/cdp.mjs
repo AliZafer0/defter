@@ -35,10 +35,22 @@ export async function tarayiciAc() {
   for (let i = 0; i < 150 && !existsSync(dosya); i++) await bekle(100);
   if (!existsSync(dosya)) throw new Error('Chromium açılmadı.');
   const port = readFileSync(dosya, 'utf8').split('\n')[0];
+  const acik = new Set();
   return {
     port,
     async sayfa(secenek) {
-      return sayfaAc(port, secenek);
+      const s = await sayfaAc(port, secenek);
+      acik.add(s);
+      const kapat = s.kapat;
+      s.kapat = async () => {
+        acik.delete(s);
+        await kapat();
+      };
+      return s;
+    },
+    /** Test başarısız olup kapatılmadan kalan sekmeleri kapatır (sonraki testi etkilemesin). */
+    async acikSayfalariKapat() {
+      for (const s of [...acik]) await s.kapat().catch(() => {});
     },
     async kapat() {
       surec.kill('SIGTERM');
@@ -76,6 +88,11 @@ async function sayfaAc(port, { genislik = 1280, yukseklik = 800, mobil = false, 
     if (m.method === 'Network.responseReceived' && p.response.status >= 400) hatalar.push(`http ${p.response.status}: ${p.response.url}`);
     if (m.method === 'Network.loadingFailed' && !p.canceled && p.blockedReason !== 'inspector')
       hatalar.push(`istek başarısız (${p.errorText}${p.blockedReason ? ', ' + p.blockedReason : ''}): ${istekler.get(p.requestId) || ''}`);
+    if (m.method === 'Page.javascriptDialogOpening') {
+      // alert/confirm sayfayı kilitler: hata say ve kapat
+      hatalar.push(`beklenmeyen ${p.type} penceresi: ${p.message}`);
+      ws.send(JSON.stringify({ id: ++no, method: 'Page.handleJavaScriptDialog', params: { accept: false } }));
+    }
     for (const f of dinleyici.get(m.method) || []) f(p);
   });
   const c = (method, params = {}, sure = 30000) =>
@@ -174,13 +191,17 @@ async function sayfaAc(port, { genislik = 1280, yukseklik = 800, mobil = false, 
 
 // ---------- Küçük test çalıştırıcı ----------
 
-export function calistirici() {
+export function calistirici({ sonra } = {}) {
   const sonuclar = [];
   return {
     async dene(ad, f) {
       const t0 = Date.now();
       try {
-        await f();
+        try {
+          await f();
+        } finally {
+          await sonra?.();
+        }
         sonuclar.push({ ad, ok: true, ms: Date.now() - t0 });
         console.log(`✔ ${ad} (${Date.now() - t0} ms)`);
       } catch (e) {
